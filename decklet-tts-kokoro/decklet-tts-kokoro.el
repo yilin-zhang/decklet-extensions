@@ -264,8 +264,9 @@ With prefix argument PROMPT-FOR-PRONUNCIATION, ask for an optional
 Kokoro/Misaki phoneme override.  Empty input uses automatic G2P."
   (interactive "P")
   (let* ((word (decklet-prompt-word "Word: "))
-         (card-id (or (decklet-get-card-id-by-word word)
-                      (user-error "No Decklet card for \"%s\"" word)))
+         (card-id (decklet-with-db
+                    (or (decklet-get-card-id-by-word word)
+                        (user-error "No Decklet card for \"%s\"" word))))
          (pronunciation
           (when prompt-for-pronunciation
             (string-trim

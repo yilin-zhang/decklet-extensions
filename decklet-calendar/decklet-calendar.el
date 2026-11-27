@@ -100,7 +100,8 @@ Dates follow the review day defined by `decklet-day-rollover-hour'."
   (let* ((due-counts (make-hash-table :test 'equal))
          (day-start (decklet-day-start-time))
          (cutoff (time-add day-start (days-to-time decklet-calendar-days-ahead)))
-         (result (decklet-db-due-counts-by-date day-start cutoff))
+         (result (decklet-with-db
+                   (decklet-db-due-counts-by-date day-start cutoff)))
          (rows (plist-get result :rows))
          (overdue-count (plist-get result :overdue)))
     ;; Rows hold one YYYY-MM-DD local date each; calendar dates are

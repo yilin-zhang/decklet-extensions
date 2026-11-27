@@ -108,7 +108,8 @@ match in `decklet-images-extensions' wins."
 (defun decklet-images-file (word)
   "Return the image file path for WORD's card, or nil.
 Nil when WORD has no card or the card has no image."
-  (when-let* ((card-id (decklet-get-card-id-by-word word)))
+  (when-let* ((card-id (decklet-with-db
+                         (decklet-get-card-id-by-word word))))
     (decklet-images-card-file card-id)))
 
 (defun decklet-images--delete (card-id)
@@ -204,8 +205,9 @@ would otherwise be installed as the image."
 
 (defun decklet-images--require-card (word)
   "Return WORD's card id, or signal a `user-error' when it has no card."
-  (or (decklet-get-card-id-by-word word)
-      (user-error "No Decklet card for \"%s\"" word)))
+  (decklet-with-db
+    (or (decklet-get-card-id-by-word word)
+        (user-error "No Decklet card for \"%s\"" word))))
 
 ;;;###autoload
 (defun decklet-images-set-url (&optional word url)

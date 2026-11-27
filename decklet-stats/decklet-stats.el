@@ -37,7 +37,6 @@
 (require 'subr-x)
 
 (require 'decklet)
-(require 'decklet-review-log)
 
 (defgroup decklet-stats nil
   "Per-word review history visualizer for Decklet."
@@ -361,17 +360,18 @@ Interactively, resolve WORD via `decklet-prompt-word' so the
 command works from review, edit, or anywhere by prompting.
 Selects the popup window so `q' immediately kills the buffer."
   (interactive (list (decklet-prompt-word "Stats for word: ")))
-  (let ((card-id (decklet-get-card-id-by-word word)))
-    (unless card-id
-      (user-error "Decklet stats: no card for %S" word))
-    (let* ((meta (decklet-get-card-meta card-id))
-           (events (decklet-stats--read-log card-id))
-           (result (decklet-stats--effective-ratings events card-id))
-           (buffer (get-buffer-create decklet-stats--buffer-name)))
-      (with-current-buffer buffer
-        (decklet-stats-view-mode)
-        (decklet-stats--render word meta (car result) (cdr result)))
-      (pop-to-buffer buffer))))
+  (decklet-with-db
+    (let ((card-id (decklet-get-card-id-by-word word)))
+      (unless card-id
+        (user-error "Decklet stats: no card for %S" word))
+      (let* ((meta (decklet-get-card-meta card-id))
+             (events (decklet-stats--read-log card-id))
+             (result (decklet-stats--effective-ratings events card-id))
+             (buffer (get-buffer-create decklet-stats--buffer-name)))
+        (with-current-buffer buffer
+          (decklet-stats-view-mode)
+          (decklet-stats--render word meta (car result) (cdr result)))
+        (pop-to-buffer buffer)))))
 
 ;; Heatmap
 

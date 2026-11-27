@@ -72,7 +72,8 @@ daemon alive until Decklet disconnects."
   "Return the audio file for CARD-ID, or nil.
 Resolvers are tried in `decklet-sound-audio-resolver-functions'
 order."
-  (let ((word (decklet-get-card-word card-id)))
+  (let ((word (decklet-with-db
+                (decklet-get-card-word card-id))))
     (catch 'found
       (dolist (resolver decklet-sound-audio-resolver-functions)
         (condition-case err
@@ -195,9 +196,11 @@ stopped playing.  The next play starts it again."
 The word comes from `decklet-prompt-word'."
   (interactive)
   (let* ((word (decklet-prompt-word "Pronounce word: "))
-         (card-id (or (decklet-get-card-id-by-word word)
-                      (user-error "No Decklet card for \"%s\"" word)))
-         (audio-file (decklet-sound-audio-file card-id)))
+         (audio-file (decklet-with-db
+                       (let ((card-id
+                              (or (decklet-get-card-id-by-word word)
+                                  (user-error "No Decklet card for \"%s\"" word))))
+                         (decklet-sound-audio-file card-id)))))
     (if audio-file
         (progn
           (message "Playing audio for \"%s\"..." word)

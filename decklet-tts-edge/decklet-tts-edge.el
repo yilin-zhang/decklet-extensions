@@ -238,8 +238,9 @@ When TEXT is empty, regenerate from the literal WORD.  Otherwise use
 TEXT as the spoken text override for edge-tts."
   (interactive)
   (let* ((word (or word (decklet-prompt-word "Word: ")))
-         (card-id (or (decklet-get-card-id-by-word word)
-                      (user-error "No Decklet card for \"%s\"" word)))
+         (card-id (decklet-with-db
+                    (or (decklet-get-card-id-by-word word)
+                        (user-error "No Decklet card for \"%s\"" word))))
          (text (string-trim
                 (or text
                     (read-string

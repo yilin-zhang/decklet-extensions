@@ -5,6 +5,9 @@
 (defvar decklet-cards-deleted-functions nil)
 (defvar decklet-cards-renamed-functions nil)
 
+(defmacro decklet-with-db (&rest body)
+  (declare (indent 0))
+  `(progn ,@body))
 (defun decklet-prompt-word (&rest _) "record")
 (defun decklet-get-card-id-by-word (_word) 42)
 (defun decklet-card-sidecar-file (directory card-id extension)

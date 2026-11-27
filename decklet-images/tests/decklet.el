@@ -7,6 +7,9 @@
 (defvar decklet-review-floating-components nil)
 (defvar decklet-edit-sidecar-columns nil)
 
+(defmacro decklet-with-db (&rest body)
+  (declare (indent 0))
+  `(progn ,@body))
 (defun decklet-prompt-word (&rest _) "test-word")
 (defun decklet-fire-one-card-event (&rest _))
 (defun decklet-get-card-id-by-word (_word) 1)
