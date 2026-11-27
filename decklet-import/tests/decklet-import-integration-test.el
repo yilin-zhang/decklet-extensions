@@ -26,10 +26,12 @@
                                 :buffer-name "*decklet-import-integration*"
                                 :title "Import test"
                                 :on-confirm (lambda (words) (setq confirmed words)))
-        (with-current-buffer "*decklet-import-integration*"
+        (let ((buf (get-buffer "*decklet-import-integration*")))
           (unwind-protect
-              (decklet-add-card-batch-confirm)
-            (kill-buffer (current-buffer)))))
+              (with-current-buffer buf
+                (decklet-add-card-batch-confirm))
+            (when (buffer-live-p buf)
+              (kill-buffer buf)))))
       (should (equal '("lucid" "dirt") confirmed))
       (should (equal '("dirt" "lucid") (decklet-list-words)))
       (should (equal "A *lucid* dream"
