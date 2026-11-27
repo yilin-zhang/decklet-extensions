@@ -63,7 +63,7 @@ It is called with the file's absolute path."
 (defcustom decklet-sound-mpv-idle-timeout 60
   "Seconds to keep the mpv daemon alive after the last playback.
 The next playback then opens the audio device again.  Nil keeps the
-daemon alive until Decklet disconnects."
+daemon alive until the Decklet session ends."
   :type '(choice (const :tag "Keep alive for session" nil)
                  (number :tag "Idle seconds"))
   :group 'decklet-sound)
@@ -182,7 +182,19 @@ stopped playing.  The next play starts it again."
   (decklet-sound--mpv-cleanup)
   (message "Decklet sound daemon stopped"))
 
-(add-hook 'decklet-db-pre-disconnect-hook #'decklet-sound--mpv-cleanup)
+(defun decklet-sound--mpv-cleanup-at-session-end ()
+  "Stop the mpv daemon when no Decklet review or edit buffer remains."
+  (let ((current (current-buffer))
+        (review (and (boundp 'decklet-review-buffer-name)
+                     (get-buffer decklet-review-buffer-name)))
+        (edit (and (boundp 'decklet-edit-buffer-name)
+                   (get-buffer decklet-edit-buffer-name))))
+    (unless (or (and review (not (eq review current)))
+                (and edit (not (eq edit current))))
+      (decklet-sound--mpv-cleanup))))
+
+(add-hook 'decklet-review-quit-hook #'decklet-sound--mpv-cleanup-at-session-end)
+(add-hook 'decklet-edit-quit-hook #'decklet-sound--mpv-cleanup-at-session-end)
 
 ;;; Playback commands
 
