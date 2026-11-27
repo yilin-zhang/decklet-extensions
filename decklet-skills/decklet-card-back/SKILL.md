@@ -31,10 +31,9 @@ with the resolved path.
 
 Paths used by this skill:
 
-- DB: `<db-file>`, the value of `decklet-db-file`, which the user may have
-  moved out of `<decklet-dir>`. Resolve it the same way:
-  `emacsclient --eval '(expand-file-name decklet-db-file)'`. Without
-  `emacsclient`, fall back to `<decklet-dir>/decklet.sqlite`.
+- DB: `<db-file>`, returned by `(decklet-db-file)`. Resolve it the same way:
+  `emacsclient --eval '(decklet-db-file)'`. Without `emacsclient`, fall back
+  to `<decklet-dir>/decklet.sqlite`.
 - Output dir: `<decklet-dir>/card-backs/`
 - Specs: the siblings `card-spec.md` and `hint-spec.md` next to this
   `SKILL.md`. Resolve them to absolute paths (from this file's own location, or

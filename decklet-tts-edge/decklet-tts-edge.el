@@ -210,7 +210,7 @@ With prefix argument DRY-RUN, report changes without writing files."
      "decklet-tts-edge-sync" decklet-tts-edge--sync-buffer-name
      (append (list "run" decklet-tts-edge-cli-name
                    "--sync"
-                   "--db" (expand-file-name decklet-db-file)
+                   "--db" (decklet-db-file)
                    "--out-dir" (decklet-tts-edge-audio-dir)
                    "--lead-in" decklet-tts-edge-lead-in)
              (when dry-run

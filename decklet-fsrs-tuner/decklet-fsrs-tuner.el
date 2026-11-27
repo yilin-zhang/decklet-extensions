@@ -164,7 +164,7 @@ On success, offer to apply the new parameters immediately."
          (buffer (get-buffer-create decklet-fsrs-tuner--run-buffer-name))
          (active (get-process "decklet-fsrs-tuner"))
          (args (list "run" decklet-fsrs-tuner-cli-name
-                     "--log" (expand-file-name decklet-review-log-file)
+                     "--log" (decklet-review-log-file)
                      "--output" (decklet-fsrs-tuner--output-file)
                      "--min-reviews" (number-to-string
                                       decklet-fsrs-tuner-min-reviews))))

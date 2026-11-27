@@ -44,15 +44,15 @@
        (setenv "TZ" old-tz))))
 
 (defmacro decklet-stats-test--with-log (lines &rest body)
-  "Bind `decklet-review-log-file' to a temp file containing LINES, run BODY."
+  "Bind `decklet-directory' to a temp dir with a review log of LINES, run BODY."
   (declare (indent 1))
-  `(let ((tmp (make-temp-file "decklet-stats-test-" nil ".jsonl")))
+  `(let ((dir (make-temp-file "decklet-stats-test-" t)))
      (unwind-protect
-         (let ((decklet-review-log-file tmp))
-           (with-temp-file tmp
+         (let ((decklet-directory dir))
+           (with-temp-file (decklet-review-log-file)
              (dolist (line ,lines) (insert line "\n")))
            ,@body)
-       (when (file-exists-p tmp) (delete-file tmp)))))
+       (when (file-directory-p dir) (delete-directory dir t)))))
 
 ;; -- Effective ratings -------------------------------------------------------
 
@@ -103,10 +103,9 @@
       (should (equal 1 (plist-get (car events) :id))))))
 
 (ert-deftest decklet-stats-test/read-log-missing-file-returns-nil ()
-  (let ((decklet-review-log-file
-         (expand-file-name "no-such-file.jsonl" temporary-file-directory)))
-    (when (file-exists-p decklet-review-log-file)
-      (delete-file decklet-review-log-file))
+  (let ((decklet-directory
+         (expand-file-name "decklet-stats-no-such-dir/" temporary-file-directory)))
+    (should-not (file-exists-p (decklet-review-log-file)))
     (should (null (decklet-stats--read-log)))))
 
 (ert-deftest decklet-stats-test/read-log-for-card-keeps-its-voids ()

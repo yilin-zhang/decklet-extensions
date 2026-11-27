@@ -72,7 +72,7 @@ Files not listed report as fully synced.")
 (ert-deftest decklet-icloud-integration/downloading-file-refuses ()
   "A database that is still downloading refuses the connection."
   (decklet-icloud-test--with-profile
-    (write-region "" nil decklet-db-file nil 'silent)
+    (write-region "" nil (decklet-db-file) nil 'silent)
     (setq decklet-icloud-test--states
           '(("decklet.sqlite" :current nil :downloading t)))
     (should-error (decklet-db--ensure) :type 'user-error)
@@ -82,7 +82,7 @@ Files not listed report as fully synced.")
 (ert-deftest decklet-icloud-integration/conflicts-refuse ()
   "Unresolved iCloud conflicts refuse the connection."
   (decklet-icloud-test--with-profile
-    (write-region "" nil decklet-review-log-file nil 'silent)
+    (write-region "" nil (decklet-review-log-file) nil 'silent)
     (setq decklet-icloud-test--states
           '(("review-log.jsonl" :conflicts t)))
     (should-error (decklet-db--ensure) :type 'user-error)
@@ -93,13 +93,13 @@ Files not listed report as fully synced.")
   (decklet-icloud-test--with-profile
     ;; iCloud leaves ".decklet.sqlite.icloud" in place of an evicted file.
     (write-region "" nil (expand-file-name ".decklet.sqlite.icloud"
-                                           (file-name-directory decklet-db-file))
+                                           (file-name-directory (decklet-db-file)))
                   nil 'silent)
     (setq decklet-icloud-test--states
           '(("decklet.sqlite" :ubiquitous nil)))
     (should-error (decklet-db--ensure) :type 'user-error)
     (should-not decklet-db--conn)
-    (should-not (file-exists-p decklet-db-file))))
+    (should-not (file-exists-p (decklet-db-file)))))
 
 (ert-deftest decklet-icloud-integration/foreign-lock-refuses-until-override ()
   "Another machine's lock refuses; an override takes the lock over once."

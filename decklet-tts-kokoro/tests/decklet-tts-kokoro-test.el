@@ -82,7 +82,6 @@ Provides `manifest-file' and `audio-dir'; both are cleaned up."
 (ert-deftest sync/passes-paths-runtime-and-dry-run ()
   "Sync runs offline from the existing venv and gets every setting."
   (let ((decklet-directory "/deck/")
-        (decklet-db-file "/deck/decklet.sqlite")
         captured)
     (cl-letf (((symbol-function 'decklet-tts-kokoro--start)
                (lambda (_name args _message &optional _show-log)

@@ -108,7 +108,7 @@ status script fails."
 
 (defun decklet-icloud--profile-directory ()
   "Return the directory holding the Decklet database."
-  (file-name-directory (expand-file-name decklet-db-file)))
+  (file-name-directory (decklet-db-file)))
 
 (defun decklet-icloud--in-icloud-p ()
   "Return non-nil when the profile directory lives in iCloud Drive."
@@ -123,8 +123,8 @@ status script fails."
 (defun decklet-icloud--sync-problems ()
   "Return a list of strings describing why the profile is out of sync."
   (let (problems present)
-    (dolist (file (list (expand-file-name decklet-db-file)
-                        (expand-file-name decklet-review-log-file)))
+    (dolist (file (list (decklet-db-file)
+                        (decklet-review-log-file)))
       (cond
        ((file-exists-p file) (push file present))
        ;; iCloud replaces an evicted file with a hidden placeholder.

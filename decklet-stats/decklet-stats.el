@@ -156,7 +156,7 @@ When CARD-ID is non-nil, read only the lines that mention the card or
 are void events, since a void can target any card.  The result may
 still hold other events, so callers filter by kind and card.  Return
 nil when the file is missing or unreadable; skip malformed lines."
-  (let* ((file decklet-review-log-file)
+  (let* ((file (decklet-review-log-file))
          (events nil)
          (needles (if card-id
                       (list "\"kind\":\"void\""

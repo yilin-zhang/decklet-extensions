@@ -42,7 +42,7 @@ the user's Trash; the function is stubbed instead."
         (decklet-tts-edge-sync)
         (decklet-tts-edge-regenerate-word "lucid" ""))
       (pcase-let ((`(,gen ,sync) calls))
-        (should (member (expand-file-name decklet-db-file) sync))
+        (should (member (decklet-db-file) sync))
         (should (member out-dir sync))
         (should (member (number-to-string id) gen))
         (should (member out-dir gen))))))

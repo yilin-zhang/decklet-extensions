@@ -19,6 +19,7 @@ separate Emacs Lisp package with its own README and install snippet.
 | [`decklet-skills`](./decklet-skills/) | Agent skills (Claude Code and compatible) for card backs and card illustrations |
 | [`decklet-sound`](./decklet-sound/) | Play a card's pronunciation audio with `s` |
 | [`decklet-stats`](./decklet-stats/) | Per-word review history and a deck-wide review heatmap |
+| [`decklet-switch`](./decklet-switch/) | Switch between multiple decks with optional per-deck variable overrides |
 
 ## Checks
 

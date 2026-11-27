@@ -1,7 +1,8 @@
 ;;; decklet.el --- Minimal stub for decklet-tts-edge tests -*- lexical-binding: t; -*-
 
 (defvar decklet-directory "/tmp/decklet-test/")
-(defvar decklet-db-file "/tmp/decklet-test/decklet.sqlite")
+(defun decklet-db-file ()
+  (expand-file-name "decklet.sqlite" decklet-directory))
 (defvar decklet-cards-deleted-functions nil)
 (defvar decklet-cards-renamed-functions nil)
 (defun decklet-card-sidecar-file (directory card-id extension)

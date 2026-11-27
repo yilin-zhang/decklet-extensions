@@ -183,7 +183,7 @@ WORD is accepted for the `decklet-sound' resolver contract."
   ;; `--offline' that fails once the uv cache drops the en-core-web-sm
   ;; wheel, even though it is installed.
   (list "run" "--no-sync" "--offline" decklet-tts-kokoro-cli-name subcommand
-        "--db" (expand-file-name decklet-db-file)
+        "--db" (decklet-db-file)
         "--manifest" (decklet-tts-kokoro-manifest-path)
         "--out-dir" (decklet-tts-kokoro-audio-dir)
         "--model-dir" (expand-file-name decklet-tts-kokoro-model-directory)
