@@ -1,4 +1,4 @@
-;;; decklet-sound.el --- Audio playback layer for Decklet -*- lexical-binding: t; -*-
+;;; decklet-audio.el --- Audio playback layer for Decklet -*- lexical-binding: t; -*-
 
 ;; Author: Yilin Zhang
 ;; Version: 0.1.0
@@ -21,14 +21,14 @@
 ;;; Commentary:
 
 ;; Plays a card's audio file in Decklet review and edit buffers, where
-;; `decklet-sound-mode' binds `s'.  Generator packages own the audio
+;; `decklet-audio-mode' binds `s'.  Generator packages own the audio
 ;; files and tell this package where a card's file is through
-;; `decklet-sound-audio-resolver-functions'.
+;; `decklet-audio-resolver-functions'.
 ;;
 ;; Playback goes through one `mpv --idle' process.  Starting a player
 ;; per clip makes Bluetooth headphones renegotiate their codec every
 ;; time.  A daemon kept too long can lose its audio device, so it stops
-;; after `decklet-sound-mpv-idle-timeout' seconds without playback.
+;; after `decklet-audio-mpv-idle-timeout' seconds without playback.
 
 ;;; Code:
 
@@ -36,46 +36,45 @@
 (require 'subr-x)
 (require 'decklet)
 
-(defgroup decklet-sound nil
+(defgroup decklet-audio nil
   "Audio playback for Decklet."
   :group 'multimedia)
 
-(defcustom decklet-sound-audio-resolver-functions nil
+(defcustom decklet-audio-resolver-functions nil
   "Functions that find the audio file for a card.
 Each function receives CARD-ID and WORD and returns a file path or
 nil.  The first path that exists wins.  Generator packages add
 their resolvers here."
   :type 'hook
-  :group 'decklet-sound)
+  :group 'decklet-audio)
 
-(defcustom decklet-sound-player-function #'decklet-sound-mpv-player
+(defcustom decklet-audio-player-function #'decklet-audio-mpv-player
   "Function that plays one audio file.
 It is called with the file's absolute path."
   :type 'function
-  :group 'decklet-sound)
+  :group 'decklet-audio)
 
-(defcustom decklet-sound-mpv-socket
-  (expand-file-name "decklet-sound-mpv.sock" temporary-file-directory)
+(defcustom decklet-audio-mpv-socket
+  (expand-file-name "decklet-audio-mpv.sock" temporary-file-directory)
   "Unix socket path used to control the long-lived mpv daemon."
   :type 'file
-  :group 'decklet-sound)
+  :group 'decklet-audio)
 
-(defcustom decklet-sound-mpv-idle-timeout 60
+(defcustom decklet-audio-mpv-idle-timeout 60
   "Seconds to keep the mpv daemon alive after the last playback.
 The next playback then opens the audio device again.  Nil keeps the
 daemon alive until the Decklet session ends."
   :type '(choice (const :tag "Keep alive for session" nil)
                  (number :tag "Idle seconds"))
-  :group 'decklet-sound)
+  :group 'decklet-audio)
 
-(defun decklet-sound-audio-file (card-id)
+(defun decklet-audio-file (card-id)
   "Return the audio file for CARD-ID, or nil.
-Resolvers are tried in `decklet-sound-audio-resolver-functions'
-order."
+Resolvers are tried in `decklet-audio-resolver-functions' order."
   (let ((word (decklet-with-db
                 (decklet-get-card-word card-id))))
     (catch 'found
-      (dolist (resolver decklet-sound-audio-resolver-functions)
+      (dolist (resolver decklet-audio-resolver-functions)
         (condition-case err
             (when-let* ((path (funcall resolver card-id word))
                         (expanded (expand-file-name path))
@@ -83,7 +82,7 @@ order."
               (throw 'found expanded))
           (error
            (display-warning
-            'decklet-sound
+            'decklet-audio
             (format "Audio resolver %S failed: %s"
                     resolver (error-message-string err))
             :warning))))
@@ -91,35 +90,35 @@ order."
 
 ;;; mpv daemon
 
-(defvar decklet-sound--mpv-process nil
-  "The mpv process used by `decklet-sound-mpv-player', or nil.")
+(defvar decklet-audio--mpv-process nil
+  "The mpv process used by `decklet-audio-mpv-player', or nil.")
 
-(defvar decklet-sound--mpv-idle-timer nil
+(defvar decklet-audio--mpv-idle-timer nil
   "Timer that stops the mpv daemon after playback inactivity.")
 
-(defun decklet-sound--mpv-send (command)
+(defun decklet-audio--mpv-send (command)
   "Send COMMAND to mpv's IPC socket as one JSON line.
 COMMAND looks like `((command . (CMD ARG ...)))'.  Signal an error
 when the socket is unreachable."
   (let ((proc (make-network-process
-               :name "decklet-sound-mpv-cmd"
+               :name "decklet-audio-mpv-cmd"
                :family 'local
-               :service decklet-sound-mpv-socket
+               :service decklet-audio-mpv-socket
                :noquery t)))
     (unwind-protect
         (process-send-string proc (concat (json-encode command) "\n"))
       (delete-process proc))))
 
-(defun decklet-sound--mpv-ensure ()
+(defun decklet-audio--mpv-ensure ()
   "Ensure the long-lived mpv player is running and its IPC socket is ready."
-  (unless (and decklet-sound--mpv-process
-               (process-live-p decklet-sound--mpv-process))
+  (unless (and decklet-audio--mpv-process
+               (process-live-p decklet-audio--mpv-process))
     (unless (executable-find "mpv")
       (user-error "The mpv executable was not found on PATH"))
     ;; A socket file left by a dead daemon would make mpv's bind fail.
-    (ignore-errors (delete-file decklet-sound-mpv-socket))
-    (setq decklet-sound--mpv-process
-          (make-process :name "decklet-sound-mpv"
+    (ignore-errors (delete-file decklet-audio-mpv-socket))
+    (setq decklet-audio--mpv-process
+          (make-process :name "decklet-audio-mpv"
                         :command (append (list "mpv" "--idle=yes" "--no-video"
                                                "--no-terminal" "--input-terminal=no"
                                                ;; Keep the audio output open between
@@ -130,7 +129,7 @@ when the socket is unreachable."
                                                "--audio-stream-silence=yes"
                                                "--gapless-audio=yes"
                                                (format "--input-ipc-server=%s"
-                                                       decklet-sound-mpv-socket))
+                                                       decklet-audio-mpv-socket))
                                          ;; macOS 27 rejects mono layouts and
                                          ;; truncates short clips.  See mpv
                                          ;; issues #18384 and #18461.
@@ -140,49 +139,49 @@ when the socket is unreachable."
                         :noquery t))
     ;; Wait for mpv to create the socket (typically under 50 ms).
     (let ((deadline (+ (float-time) 2.0)))
-      (while (and (not (file-exists-p decklet-sound-mpv-socket))
-                  (process-live-p decklet-sound--mpv-process)
+      (while (and (not (file-exists-p decklet-audio-mpv-socket))
+                  (process-live-p decklet-audio--mpv-process)
                   (< (float-time) deadline))
         (sleep-for 0.02)))))
 
-(defun decklet-sound-mpv-player (path)
+(defun decklet-audio-mpv-player (path)
   "Play PATH through the mpv daemon, cutting off any clip still playing.
 Each call restarts the idle timer."
-  (decklet-sound--mpv-ensure)
-  (decklet-sound--mpv-send
+  (decklet-audio--mpv-ensure)
+  (decklet-audio--mpv-send
    `((command . ("loadfile" ,(expand-file-name path) "replace"))))
-  (when (timerp decklet-sound--mpv-idle-timer)
-    (cancel-timer decklet-sound--mpv-idle-timer))
-  (setq decklet-sound--mpv-idle-timer
-        (when decklet-sound-mpv-idle-timeout
-          (run-at-time decklet-sound-mpv-idle-timeout nil
-                       #'decklet-sound--mpv-cleanup))))
+  (when (timerp decklet-audio--mpv-idle-timer)
+    (cancel-timer decklet-audio--mpv-idle-timer))
+  (setq decklet-audio--mpv-idle-timer
+        (when decklet-audio-mpv-idle-timeout
+          (run-at-time decklet-audio-mpv-idle-timeout nil
+                       #'decklet-audio--mpv-cleanup))))
 
-(defun decklet-sound--mpv-cleanup ()
+(defun decklet-audio--mpv-cleanup ()
   "Shut down the long-lived mpv daemon if running."
-  (when (timerp decklet-sound--mpv-idle-timer)
-    (cancel-timer decklet-sound--mpv-idle-timer))
-  (setq decklet-sound--mpv-idle-timer nil)
-  (when (and decklet-sound--mpv-process
-             (process-live-p decklet-sound--mpv-process))
+  (when (timerp decklet-audio--mpv-idle-timer)
+    (cancel-timer decklet-audio--mpv-idle-timer))
+  (setq decklet-audio--mpv-idle-timer nil)
+  (when (and decklet-audio--mpv-process
+             (process-live-p decklet-audio--mpv-process))
     ;; Ask mpv to quit so it closes the audio device cleanly.
-    (ignore-errors (decklet-sound--mpv-send '((command . ("quit")))))
-    (accept-process-output decklet-sound--mpv-process 0.1)
-    (when (process-live-p decklet-sound--mpv-process)
-      (delete-process decklet-sound--mpv-process)))
-  (setq decklet-sound--mpv-process nil)
-  (ignore-errors (delete-file decklet-sound-mpv-socket)))
+    (ignore-errors (decklet-audio--mpv-send '((command . ("quit")))))
+    (accept-process-output decklet-audio--mpv-process 0.1)
+    (when (process-live-p decklet-audio--mpv-process)
+      (delete-process decklet-audio--mpv-process)))
+  (setq decklet-audio--mpv-process nil)
+  (ignore-errors (delete-file decklet-audio-mpv-socket)))
 
 ;;;###autoload
-(defun decklet-sound-stop-daemon ()
+(defun decklet-audio-stop-daemon ()
   "Stop the mpv audio daemon.
 This frees the headphones' audio link, or resets a daemon that
 stopped playing.  The next play starts it again."
   (interactive)
-  (decklet-sound--mpv-cleanup)
-  (message "Decklet sound daemon stopped"))
+  (decklet-audio--mpv-cleanup)
+  (message "Decklet audio daemon stopped"))
 
-(defun decklet-sound--mpv-cleanup-at-session-end ()
+(defun decklet-audio--mpv-cleanup-at-session-end ()
   "Stop the mpv daemon when no Decklet review or edit buffer remains."
   (let ((current (current-buffer))
         (review (and (boundp 'decklet-review-buffer-name)
@@ -191,19 +190,19 @@ stopped playing.  The next play starts it again."
                    (get-buffer decklet-edit-buffer-name))))
     (unless (or (and review (not (eq review current)))
                 (and edit (not (eq edit current))))
-      (decklet-sound--mpv-cleanup))))
+      (decklet-audio--mpv-cleanup))))
 
-(add-hook 'decklet-review-quit-hook #'decklet-sound--mpv-cleanup-at-session-end)
-(add-hook 'decklet-edit-quit-hook #'decklet-sound--mpv-cleanup-at-session-end)
+(add-hook 'decklet-review-quit-hook #'decklet-audio--mpv-cleanup-at-session-end)
+(add-hook 'decklet-edit-quit-hook #'decklet-audio--mpv-cleanup-at-session-end)
 
 ;;; Playback commands
 
-(defun decklet-sound-play-file (path)
-  "Play audio file at PATH via `decklet-sound-player-function'."
-  (funcall decklet-sound-player-function path))
+(defun decklet-audio-play-file (path)
+  "Play audio file at PATH via `decklet-audio-player-function'."
+  (funcall decklet-audio-player-function path))
 
 ;;;###autoload
-(defun decklet-sound-pronounce ()
+(defun decklet-audio-pronounce ()
   "Play the audio of the current word.
 The word comes from `decklet-prompt-word'."
   (interactive)
@@ -212,25 +211,25 @@ The word comes from `decklet-prompt-word'."
                        (let ((card-id
                               (or (decklet-get-card-id-by-word word)
                                   (user-error "No Decklet card for \"%s\"" word))))
-                         (decklet-sound-audio-file card-id)))))
+                         (decklet-audio-file card-id)))))
     (if audio-file
         (progn
           (message "Playing audio for \"%s\"..." word)
-          (decklet-sound-play-file audio-file))
+          (decklet-audio-play-file audio-file))
       (message "No audio for \"%s\"" word))))
 
 ;;; Minor mode
 
-(defvar-keymap decklet-sound-mode-map
-  :doc "Keymap for `decklet-sound-mode'."
-  "s" #'decklet-sound-pronounce)
+(defvar-keymap decklet-audio-mode-map
+  :doc "Keymap for `decklet-audio-mode'."
+  "s" #'decklet-audio-pronounce)
 
 ;;;###autoload
-(define-minor-mode decklet-sound-mode
+(define-minor-mode decklet-audio-mode
   "Bind `s' to play the current card's audio.
 Enable it from `decklet-review-mode-hook' and `decklet-edit-mode-hook'."
-  :keymap decklet-sound-mode-map)
+  :keymap decklet-audio-mode-map)
 
-(provide 'decklet-sound)
+(provide 'decklet-audio)
 
-;;; decklet-sound.el ends here
+;;; decklet-audio.el ends here

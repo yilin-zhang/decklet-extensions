@@ -3,7 +3,7 @@
 ;; Author: Yilin Zhang
 ;; Version: 0.1.0
 ;; URL: https://github.com/yilin-zhang/decklet-extensions
-;; Package-Requires: ((emacs "31.1") (decklet "0.1.0") (decklet-sound "0.1.0"))
+;; Package-Requires: ((emacs "31.1") (decklet "0.1.0") (decklet-audio "0.1.0"))
 ;; Keywords: multimedia, tools
 
 ;; This file is not part of GNU Emacs.
@@ -23,14 +23,14 @@
 ;; Generates per-card English pronunciation audio locally with Kokoro.
 ;; Pronunciations are kept in `decklet-tts-kokoro-manifest-file' and
 ;; audio in `decklet-tts-kokoro-audio-directory', one file per card id.
-;; decklet-sound plays it through the resolver this package registers.
+;; decklet-audio plays it through the resolver this package registers.
 
 ;;; Code:
 
 (require 'json)
 (require 'subr-x)
 (require 'decklet)
-(require 'decklet-sound)
+(require 'decklet-audio)
 
 (defgroup decklet-tts-kokoro nil
   "Local Kokoro pronunciation generation for Decklet."
@@ -54,7 +54,7 @@ A relative name is resolved against `decklet-directory'."
   :type 'file
   :group 'decklet-tts-kokoro)
 
-(defcustom decklet-tts-kokoro-audio-directory "audio-cache/tts-kokoro"
+(defcustom decklet-tts-kokoro-audio-directory "audio/tts-kokoro"
   "Directory for Kokoro audio, keyed by card id.
 A relative name is resolved against `decklet-directory'."
   :type 'directory
@@ -174,7 +174,7 @@ signals an error, so the file is left as it is."
 
 (defun decklet-tts-kokoro-audio-resolver (card-id _word)
   "Return the Kokoro audio path for CARD-ID.
-WORD is accepted for the `decklet-sound' resolver contract."
+WORD is accepted for the `decklet-audio' resolver contract."
   (decklet-tts-kokoro-audio-path card-id))
 
 (defun decklet-tts-kokoro--args (subcommand)
@@ -339,7 +339,7 @@ and is flagged for regeneration by the next sync."
     (when changed
       (decklet-tts-kokoro--save-manifest manifest))))
 
-(add-hook 'decklet-sound-audio-resolver-functions
+(add-hook 'decklet-audio-resolver-functions
           #'decklet-tts-kokoro-audio-resolver)
 (add-hook 'decklet-cards-deleted-functions
           #'decklet-tts-kokoro--remove-cards)

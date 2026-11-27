@@ -9,7 +9,7 @@
 (require 'package)
 (require 'seq)
 
-(defconst decklet-ext-check-local-packages '(decklet decklet-sound)
+(defconst decklet-ext-check-local-packages '(decklet decklet-audio)
   "Dependencies that live in these repos and on no package archive.")
 
 (defun decklet-ext-check--skip-local-packages (deps)

@@ -91,7 +91,7 @@ Provides `manifest-file' and `audio-dir'; both are cleaned up."
                    (seq-take captured 5)))
     (should (equal "/deck/decklet.sqlite" (cadr (member "--db" captured))))
     (should (equal "/deck/kokoro.json" (cadr (member "--manifest" captured))))
-    (should (equal "/deck/audio-cache/tts-kokoro" (cadr (member "--out-dir" captured))))
+    (should (equal "/deck/audio/tts-kokoro" (cadr (member "--out-dir" captured))))
     (should (member "--model-dir" captured))
     (should (member "--trim-threshold=-55dB" captured))
     (should (member "--dry-run" captured))))

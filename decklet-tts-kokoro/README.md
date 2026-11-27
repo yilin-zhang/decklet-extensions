@@ -3,12 +3,12 @@
 Generates English pronunciation audio for
 [Decklet](https://github.com/yilin-zhang/decklet) cards on your own machine,
 with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M).
-[`decklet-sound`](../decklet-sound/) plays it.
+[`decklet-audio`](../decklet-audio/) plays it.
 
 ## Setup
 
 You need [`uv`](https://docs.astral.sh/uv/) and `ffmpeg` on `PATH`, and
-`decklet-sound` for playback. Download the model. The directory needs
+`decklet-audio` for playback. Download the model. The directory needs
 `config.json`, `kokoro-v1_0.pth` and your voice under `voices/`:
 
 ```bash
@@ -43,8 +43,8 @@ hf download hexgrad/Kokoro-82M \
   ;; Pronunciation file and audio folder; relative names are inside
   ;; `decklet-directory'.
   ;; (decklet-tts-kokoro-manifest-file "kokoro.json")
-  ;; (decklet-tts-kokoro-audio-directory "audio-cache/tts-kokoro")
-  :after decklet-sound
+  ;; (decklet-tts-kokoro-audio-directory "audio/tts-kokoro")
+  :after decklet-audio
   :demand t)
 ```
 

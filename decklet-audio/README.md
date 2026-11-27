@@ -1,4 +1,4 @@
-# decklet-sound
+# decklet-audio
 
 Plays a [Decklet](https://github.com/yilin-zhang/decklet) card's pronunciation
 with `s`. It only plays audio files. Generator packages tell it where each
@@ -13,18 +13,18 @@ brew install mpv
 ```
 
 ```emacs-lisp
-(use-package decklet-sound
+(use-package decklet-audio
   :vc (:url "https://github.com/yilin-zhang/decklet-extensions"
-       :lisp-dir "decklet-sound"
+       :lisp-dir "decklet-audio"
        :rev :newest)
   :custom
   ;; Seconds without playback before mpv stops; nil keeps it running.
-  ;; (decklet-sound-mpv-idle-timeout 60)
+  ;; (decklet-audio-mpv-idle-timeout 60)
   ;; Function that plays one file; replace it to use another player.
-  ;; (decklet-sound-player-function #'decklet-sound-mpv-player)
-  :commands (decklet-sound-play-file decklet-sound-stop-daemon)
-  :hook ((decklet-review-mode . decklet-sound-mode)
-         (decklet-edit-mode   . decklet-sound-mode)))
+  ;; (decklet-audio-player-function #'decklet-audio-mpv-player)
+  :commands (decklet-audio-play-file decklet-audio-stop-daemon)
+  :hook ((decklet-review-mode . decklet-audio-mode)
+         (decklet-edit-mode   . decklet-audio-mode)))
 ```
 
 ## Usage
@@ -32,22 +32,22 @@ brew install mpv
 | Key or command | Description |
 |---|---|
 | `s` | Play the current word's audio |
-| `M-x decklet-sound-stop-daemon` | Stop the background mpv process now, for example to free Bluetooth headphones |
+| `M-x decklet-audio-stop-daemon` | Stop the background mpv process now, for example to free Bluetooth headphones |
 
 One mpv process stays running between plays, so quick plays do not cut in and
-out on Bluetooth headphones. It stops after `decklet-sound-mpv-idle-timeout`
+out on Bluetooth headphones. It stops after `decklet-audio-mpv-idle-timeout`
 seconds without playback and starts again on the next play.
 
-To play your own sounds, call `decklet-sound-play-file` from a Decklet hook,
+To play your own sounds, call `decklet-audio-play-file` from a Decklet hook,
 for example a chime on `decklet-review-daily-goal-reached-hook`.
 
 ## For generator authors
 
 A generator keeps its own audio folder and adds a function to
-`decklet-sound-audio-resolver-functions` that takes `(CARD-ID WORD)` and
-returns a file path or nil. Resolvers are tried in hook order, and the first
-file that exists is played. Use the `add-hook` depth to order your resolver
-against others.
+`decklet-audio-resolver-functions` that takes `(CARD-ID WORD)` and returns a
+file path or nil. Resolvers are tried in hook order, and the first file that
+exists is played. Use the `add-hook` depth to order your resolver against
+others.
 
 ## License
 

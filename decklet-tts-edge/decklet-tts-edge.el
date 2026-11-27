@@ -3,7 +3,7 @@
 ;; Author: Yilin Zhang
 ;; Version: 0.1.0
 ;; URL: https://github.com/yilin-zhang/decklet-extensions
-;; Package-Requires: ((emacs "31.1") (decklet "0.1.0") (decklet-sound "0.1.0"))
+;; Package-Requires: ((emacs "31.1") (decklet "0.1.0") (decklet-audio "0.1.0"))
 ;; Keywords: multimedia, tools
 
 ;; This file is not part of GNU Emacs.
@@ -24,7 +24,7 @@
 ;; Python CLI (`uv run decklet-tts-edge') makes the requests and writes
 ;; the files.  This package runs the CLI, keeps the audio in sync
 ;; through Decklet's card lifecycle hooks, and registers a resolver on
-;; `decklet-sound-audio-resolver-functions' for playback.
+;; `decklet-audio-resolver-functions' for playback.
 ;;
 ;; Audio is named by card id.  Deleting a card deletes its audio.
 ;; Renaming one moves the audio to the trash, because it still speaks
@@ -34,7 +34,7 @@
 
 (require 'subr-x)
 (require 'decklet)
-(require 'decklet-sound)
+(require 'decklet-audio)
 
 (defgroup decklet-tts-edge nil
   "Edge TTS audio generation for Decklet."
@@ -46,7 +46,7 @@
   :type 'directory
   :group 'decklet-tts-edge)
 
-(defcustom decklet-tts-edge-audio-directory "audio-cache/tts-edge"
+(defcustom decklet-tts-edge-audio-directory "audio/tts-edge"
   "Directory for Edge TTS audio, keyed by card id.
 A relative name is resolved against `decklet-directory'."
   :type 'directory
@@ -157,11 +157,11 @@ display the log while the command runs."
 
 (defun decklet-tts-edge-audio-resolver (card-id _word)
   "Return the Edge TTS audio path for CARD-ID.
-WORD is accepted for the `decklet-sound' resolver contract."
+WORD is accepted for the `decklet-audio' resolver contract."
   (decklet-tts-edge-audio-path card-id))
 
 ;; Depth 90 lets resolvers added at the default depth run first.
-(add-hook 'decklet-sound-audio-resolver-functions
+(add-hook 'decklet-audio-resolver-functions
           #'decklet-tts-edge-audio-resolver 90)
 
 ;; Card lifecycle

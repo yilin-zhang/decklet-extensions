@@ -29,10 +29,10 @@ the user's Trash; the function is stubbed instead."
        ,@body)))
 
 (ert-deftest decklet-tts-edge-integration/args-follow-core-paths ()
-  "Sync and generate use Decklet's DB and audio-cache/tts-edge under it."
+  "Sync and generate use Decklet's DB and audio/tts-edge under it."
   (decklet-test--with-temp-db
     (let* ((id (plist-get (decklet--add-card "lucid") :card-id))
-           (out-dir (expand-file-name "audio-cache/tts-edge" decklet-directory))
+           (out-dir (expand-file-name "audio/tts-edge" decklet-directory))
            (decklet-tts-edge-display-log nil)
            calls)
       (cl-letf (((symbol-function 'start-process)
@@ -72,19 +72,19 @@ the user's Trash; the function is stubbed instead."
 This holds even when the other generator was loaded first."
   (decklet-test--with-temp-db
     (let* ((id (plist-get (decklet--add-card "lucid") :card-id))
-           (edge (expand-file-name (format "audio-cache/tts-edge/%d.mp3" id)
+           (edge (expand-file-name (format "audio/tts-edge/%d.mp3" id)
                                    decklet-directory))
            (other (expand-file-name "other.mp3" decklet-directory))
            (other-resolver (lambda (_id _word) other))
-           (decklet-sound-audio-resolver-functions nil))
+           (decklet-audio-resolver-functions nil))
       (make-directory (file-name-directory edge) t)
       (with-temp-file edge (insert "mp3"))
       (with-temp-file other (insert "mp3"))
-      (add-hook 'decklet-sound-audio-resolver-functions other-resolver)
+      (add-hook 'decklet-audio-resolver-functions other-resolver)
       (load "decklet-tts-edge" nil t)
-      (should (equal other (decklet-sound-audio-file id)))
+      (should (equal other (decklet-audio-file id)))
       (delete-file other)
-      (should (equal edge (decklet-sound-audio-file id))))))
+      (should (equal edge (decklet-audio-file id))))))
 
 (provide 'decklet-tts-edge-integration-test)
 ;;; decklet-tts-edge-integration-test.el ends here

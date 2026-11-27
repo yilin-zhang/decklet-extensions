@@ -33,7 +33,7 @@ overrides them:
 ```text
 DB:       <decklet>/decklet.sqlite
 Manifest: <decklet>/kokoro.json
-Audio:    <decklet>/audio-cache/tts-kokoro/
+Audio:    <decklet>/audio/tts-kokoro/
 Model:    ~/Models/Kokoro-82M/
 ```
 
@@ -57,7 +57,7 @@ Write the work queue to a temporary JSONL file without generating audio:
 uv run --no-sync --offline decklet-tts-kokoro scan \
   --db <decklet>/decklet.sqlite \
   --manifest <decklet>/kokoro.json \
-  --out-dir <decklet>/audio-cache/tts-kokoro \
+  --out-dir <decklet>/audio/tts-kokoro \
   --accent en-us
 ```
 
@@ -105,7 +105,7 @@ For one resolution, use `set`:
 uv run --no-sync --offline decklet-tts-kokoro set \
   --db <decklet>/decklet.sqlite \
   --manifest <decklet>/kokoro.json \
-  --out-dir <decklet>/audio-cache/tts-kokoro \
+  --out-dir <decklet>/audio/tts-kokoro \
   --card-id CARD_ID \
   --auto \
   --accent en-us \
@@ -130,7 +130,7 @@ Then update the manifest once:
 uv run --no-sync --offline decklet-tts-kokoro set-batch \
   --db <decklet>/decklet.sqlite \
   --manifest <decklet>/kokoro.json \
-  --out-dir <decklet>/audio-cache/tts-kokoro \
+  --out-dir <decklet>/audio/tts-kokoro \
   --accent en-us \
   --input /tmp/decklet-kokoro-resolutions.jsonl
 ```
@@ -153,7 +153,7 @@ After all resolvable records are valid, preview the complete sync:
 uv run --no-sync --offline decklet-tts-kokoro sync \
   --db <decklet>/decklet.sqlite \
   --manifest <decklet>/kokoro.json \
-  --out-dir <decklet>/audio-cache/tts-kokoro \
+  --out-dir <decklet>/audio/tts-kokoro \
   --model-dir <model> \
   --accent en-us \
   --voice af_heart \

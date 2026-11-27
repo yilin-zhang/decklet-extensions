@@ -1,4 +1,4 @@
-;;; decklet.el --- Minimal stub for decklet-sound tests -*- lexical-binding: t; -*-
+;;; decklet.el --- Minimal stub for decklet-audio tests -*- lexical-binding: t; -*-
 
 (defmacro decklet-with-db (&rest body)
   (declare (indent 0))

@@ -3,11 +3,11 @@
 Generates pronunciation audio for
 [Decklet](https://github.com/yilin-zhang/decklet) cards with Microsoft Edge
 TTS. Audio is generated ahead of time, so review needs no network.
-[`decklet-sound`](../decklet-sound/) plays it.
+[`decklet-audio`](../decklet-audio/) plays it.
 
 ## Setup
 
-You need [`uv`](https://docs.astral.sh/uv/) on `PATH`, and `decklet-sound`
+You need [`uv`](https://docs.astral.sh/uv/) on `PATH`, and `decklet-audio`
 for playback.
 
 ```emacs-lisp
@@ -15,10 +15,10 @@ for playback.
   :vc (:url "https://github.com/yilin-zhang/decklet-extensions"
        :lisp-dir "decklet-tts-edge"
        :rev :newest)
-  :after decklet-sound
+  :after decklet-audio
   :custom
   ;; Audio folder; a relative name is inside `decklet-directory'.
-  ;; (decklet-tts-edge-audio-directory "audio-cache/tts-edge")
+  ;; (decklet-tts-edge-audio-directory "audio/tts-edge")
   ;; Text spoken before each word.
   ;; (decklet-tts-edge-lead-in ", ")
   ;; Pop up the log during sync. It still shows when a command fails.
@@ -54,7 +54,7 @@ The same tool runs from a shell. Generate missing audio:
 ```bash
 uv run decklet-tts-edge \
   --db ~/.emacs.d/decklet/decklet.sqlite \
-  --out-dir ~/.emacs.d/decklet/audio-cache/tts-edge
+  --out-dir ~/.emacs.d/decklet/audio/tts-edge
 ```
 
 Sync the audio folder with the database:
@@ -63,7 +63,7 @@ Sync the audio folder with the database:
 uv run decklet-tts-edge \
   --sync \
   --db ~/.emacs.d/decklet/decklet.sqlite \
-  --out-dir ~/.emacs.d/decklet/audio-cache/tts-edge
+  --out-dir ~/.emacs.d/decklet/audio/tts-edge
 ```
 
 ## License

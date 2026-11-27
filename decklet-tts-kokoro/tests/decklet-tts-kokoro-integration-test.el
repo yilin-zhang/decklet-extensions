@@ -2,8 +2,8 @@
 
 ;;; Commentary:
 
-;; Runs without the `decklet' and `decklet-sound' stubs.  The resolver is
-;; registered on the real `decklet-sound' hook and the delete hook is
+;; Runs without the `decklet' and `decklet-audio' stubs.  The resolver is
+;; registered on the real `decklet-audio' hook and the delete hook is
 ;; driven by a real card deletion.
 
 ;;; Code:
@@ -28,17 +28,17 @@ the user's Trash; the function is stubbed instead."
                                t))))
        ,@body)))
 
-(ert-deftest decklet-tts-kokoro-integration/sound-finds-kokoro-audio ()
-  "`decklet-sound-audio-file' finds a card's Kokoro file through the resolver."
+(ert-deftest decklet-tts-kokoro-integration/audio-finds-kokoro-file ()
+  "`decklet-audio-file' finds a card's Kokoro file through the resolver."
   (decklet-test--with-temp-db
     (let* ((id (plist-get (decklet--add-card "lucid") :card-id))
-           (decklet-tts-kokoro-audio-directory "audio-cache/tts-kokoro")
-           (kokoro (expand-file-name (format "audio-cache/tts-kokoro/%d.mp3" id)
+           (decklet-tts-kokoro-audio-directory "audio/tts-kokoro")
+           (kokoro (expand-file-name (format "audio/tts-kokoro/%d.mp3" id)
                                      decklet-directory)))
-      (should-not (decklet-sound-audio-file id))
+      (should-not (decklet-audio-file id))
       (make-directory (file-name-directory kokoro) t)
       (with-temp-file kokoro (insert "mp3"))
-      (should (equal kokoro (decklet-sound-audio-file id))))))
+      (should (equal kokoro (decklet-audio-file id))))))
 
 (ert-deftest decklet-tts-kokoro-integration/delete-card-removes-record-and-audio ()
   "Deleting a real card drops its manifest record and trashes its audio."

@@ -8,6 +8,7 @@ separate Emacs Lisp package with its own README and install snippet.
 
 | Package | Purpose |
 |---|---|
+| [`decklet-audio`](./decklet-audio/) | Play a card's pronunciation audio with `s` |
 | [`decklet-calendar`](./decklet-calendar/) | Color the Emacs calendar by how many cards fall due each day |
 | [`decklet-cloze`](./decklet-cloze/) | Hide the word on hinted cards and ask you to type it before grading |
 | [`decklet-tts-edge`](./decklet-tts-edge/) | Generate pronunciation audio with Microsoft Edge TTS |
@@ -17,7 +18,6 @@ separate Emacs Lisp package with its own README and install snippet.
 | [`decklet-import`](./decklet-import/) | Import saved words from Kindle (`vocab.db`) or Kobo (`KoboReader.sqlite`) |
 | [`decklet-tts-kokoro`](./decklet-tts-kokoro/) | Generate local pronunciation audio with Kokoro, with reviewable pronunciations |
 | [`decklet-skills`](./decklet-skills/) | Agent skills (Claude Code and compatible) for card backs and card illustrations |
-| [`decklet-sound`](./decklet-sound/) | Play a card's pronunciation audio with `s` |
 | [`decklet-stats`](./decklet-stats/) | Per-word review history and a deck-wide review heatmap |
 | [`decklet-switch`](./decklet-switch/) | Switch between multiple decks with optional per-deck variable overrides |
 
