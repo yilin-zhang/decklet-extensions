@@ -14,6 +14,7 @@ You will generate thorough Emacs Org-mode card backs for a list of English vocab
 ## Filename normalization
 - lowercase
 - space → `-`
+- `/` (with surrounding spaces) → `-` (POSIX filenames cannot hold `/`; keep the DB `word` untouched)
 - en-dash `–` and em-dash `—` → `-`
 - keep accented letters (é, à, …) as-is
 - keep other characters as-is

@@ -1,25 +1,24 @@
 # decklet-extensions
 
-Extensions for [Decklet](https://github.com/yilin-zhang/decklet), an Emacs
-spaced-repetition system for language learners. Each subdirectory is a
-separate Emacs Lisp package with its own README and install snippet.
+Monorepo of extensions for [Decklet](https://github.com/yilin-zhang/decklet),
+an Emacs spaced-repetition system for language learners.
 
 ## Packages
 
-| Package | Purpose |
+| Package | Description |
 |---|---|
-| [`decklet-audio`](./decklet-audio/) | Play a card's pronunciation audio with `s` |
-| [`decklet-calendar`](./decklet-calendar/) | Color the Emacs calendar by how many cards fall due each day |
-| [`decklet-cloze`](./decklet-cloze/) | Hide the word on hinted cards and ask you to type it before grading |
+| [`decklet-audio`](./decklet-audio/) | Audio playback layer for card pronunciation |
+| [`decklet-calendar`](./decklet-calendar/) | Highlight due card counts in the Emacs calendar |
+| [`decklet-cloze`](./decklet-cloze/) | Typing-based cloze practice during review |
+| [`decklet-fsrs-tuner`](./decklet-fsrs-tuner/) | Optimize FSRS parameters from review history |
+| [`decklet-icloud`](./decklet-icloud/) | Guard against sync conflicts for decks in iCloud Drive |
+| [`decklet-images`](./decklet-images/) | Attach and display card images |
+| [`decklet-import`](./decklet-import/) | Import vocabulary from Kindle and Kobo |
+| [`decklet-skills`](./decklet-skills/) | Agent skills for generating card content |
+| [`decklet-stats`](./decklet-stats/) | Per-word review history and deck-wide activity heatmap |
+| [`decklet-switch`](./decklet-switch/) | Switch between multiple decks |
 | [`decklet-tts-edge`](./decklet-tts-edge/) | Generate pronunciation audio with Microsoft Edge TTS |
-| [`decklet-fsrs-tuner`](./decklet-fsrs-tuner/) | Tune Decklet's FSRS parameters from your own review history with [py-fsrs](https://github.com/open-spaced-repetition/py-fsrs) |
-| [`decklet-icloud`](./decklet-icloud/) | Refuse to open a deck stored in iCloud Drive while it is out of sync or open on another Mac |
-| [`decklet-images`](./decklet-images/) | Attach an image to a card from a URL or a file and show it during review |
-| [`decklet-import`](./decklet-import/) | Import saved words from Kindle (`vocab.db`) or Kobo (`KoboReader.sqlite`) |
-| [`decklet-tts-kokoro`](./decklet-tts-kokoro/) | Generate local pronunciation audio with Kokoro, with reviewable pronunciations |
-| [`decklet-skills`](./decklet-skills/) | Agent skills (Claude Code and compatible) for card backs and card illustrations |
-| [`decklet-stats`](./decklet-stats/) | Per-word review history and a deck-wide review heatmap |
-| [`decklet-switch`](./decklet-switch/) | Switch between multiple decks with optional per-deck variable overrides |
+| [`decklet-tts-kokoro`](./decklet-tts-kokoro/) | Generate local pronunciation audio with Kokoro |
 
 ## Checks
 

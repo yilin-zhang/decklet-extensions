@@ -1,8 +1,6 @@
 # decklet-skills
 
-Agent skills for [Decklet](https://github.com/yilin-zhang/decklet), for Claude
-Code and compatible harnesses. Each subdirectory is one skill with its own
-`SKILL.md`.
+Agent skills for [Decklet](https://github.com/yilin-zhang/decklet).
 
 ## Setup
 
@@ -13,12 +11,12 @@ To install a skill in Claude Code, symlink its directory into
 ln -s "$(pwd)/decklet-card-back" ~/.claude/skills/decklet-card-back
 ```
 
-## Usage
+## Skills
 
 | Skill | Description |
 |---|---|
-| [`decklet-card-back`](./decklet-card-back/) | Write Org-mode card backs for your words, after backing up the database |
-| [`decklet-card-image`](./decklet-card-image/) | Draw consistent square pen-and-watercolor illustrations for your words, and optionally install them through `decklet-images` |
+| [`decklet-card-back`](./decklet-card-back/) | Generate Org-mode card backs and hints for Decklet cards |
+| [`decklet-card-image`](./decklet-card-image/) | Generate consistent square vocabulary illustrations for Decklet cards |
 
 ## License
 
