@@ -13,11 +13,8 @@ day.
        :lisp-dir "decklet-stats"
        :rev :newest)
   :custom
-  ;; Rows in the stability chart.
-  ;; (decklet-stats-chart-height 8)
-  ;; Most columns in the stability chart; older ratings drop off the
-  ;; chart only.
-  ;; (decklet-stats-chart-max-width 60)
+  ;; Width in columns of the horizontal stability bar.
+  ;; (decklet-stats-bar-width 20)
   ;; Weeks shown in the heatmap.
   ;; (decklet-stats-heatmap-weeks 52)
   ;; Three cut-offs that split daily counts into four shades.
@@ -44,25 +41,18 @@ State:      review
 Stability:  12.34 d    Difficulty: 5.67
 Last:       2026-04-10 09:12
 Due:        2026-04-22 09:12
-Reviews:    8 effective (1 voided)
+Reviews:    6 effective (1 voided)
 
-Stability (days) over time
-  12.3 │           ██
-       │          ███
-       │         ████
-       │        █████
-       │       ██████
-       │      ███████
-       │    █████████
-       │ ████████████
-       └────────────
+Grades: 344134
 
-Grades: 34431443
-
-#   When              Grade Δdays  S (pre→post) D (pre→post)
-──────────────────────────────────────────────────────────────────────
-1   2026-01-04 09:12    3   0.0    0.50→ 1.20   5.00→4.95
-...
+#   When              Grade Δdays  S (pre→post)  D (pre→post)  Stability
+────────────────────────────────────────────────────────────────────────────────────
+1   2026-01-04 09:12  3     0.0     0.00→ 1.20   5.00→5.12     ██
+2   2026-01-06 08:40  4     2.0     1.20→ 3.45   5.12→4.88     █████▌
+3   2026-01-12 09:05  4     6.0     3.45→ 7.80   4.88→4.65     ████████████▌
+4   2026-01-21 10:18  1     9.0     7.80→ 1.95   4.65→6.10     ███▏
+5   2026-01-24 09:30  3     3.0     1.95→ 5.40   6.10→5.89     ████████▋
+6   2026-02-02 09:12  4     9.0     5.40→12.34   5.89→5.67     ████████████████████
 ```
 
 Heatmap sample output, with `decklet-stats-heatmap-thresholds` set to

@@ -122,14 +122,6 @@
 
 ;; -- Rendering helpers -------------------------------------------------------
 
-(ert-deftest decklet-stats-test/chart-trims-to-max-width ()
-  (let* ((values (number-sequence 1 100))
-         (rendered (decklet-stats--chart values 4 10))
-         (last-row (car (last (split-string rendered "\n")))))
-    ;; The axis row is "<label> └" followed by one dash per column.
-    (should (string-match "└\\(─+\\)$" last-row))
-    (should (= 10 (length (match-string 1 last-row))))))
-
 (ert-deftest decklet-stats-test/format-time ()
   (decklet-stats-test--with-tz "UTC0"
     (should (equal "2026-04-13 09:12"

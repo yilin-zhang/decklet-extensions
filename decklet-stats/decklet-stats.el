@@ -21,7 +21,7 @@
 ;;; Commentary:
 
 ;; Review statistics for Decklet.  `decklet-stats-show' pops up one
-;; card's state, stability chart, grades and ratings from
+;; card's state, grades, and review history with stability bars from
 ;; `decklet-review-log-file', and `decklet-stats-heatmap' draws daily
 ;; review counts for the whole deck.  `decklet-stats-mode' binds `S'
 ;; and `C-c H'.
@@ -42,15 +42,8 @@
   "Per-word review history visualizer for Decklet."
   :group 'decklet)
 
-(defcustom decklet-stats-chart-height 8
-  "Height in rows of the multi-row stability chart."
-  :type 'integer
-  :group 'decklet-stats)
-
-(defcustom decklet-stats-chart-max-width 60
-  "Maximum width in columns of the multi-row stability chart.
-Older reviews are dropped from the chart when the series is longer
-than this; the full series still shows in the table and sparkline."
+(defcustom decklet-stats-bar-width 20
+  "Width in columns of the horizontal stability bar in the history table."
   :type 'integer
   :group 'decklet-stats)
 
@@ -120,6 +113,11 @@ introduce."
   "Face for section headers and the table column header.
 Bold-only, no color, so headers stand out structurally without
 fighting the value colors below them."
+  :group 'decklet-stats)
+
+(defface decklet-stats-bar-face
+  '((t :inherit ansi-color-green :background reset))
+  "Face for horizontal stability bars in the history table."
   :group 'decklet-stats)
 
 (defface decklet-stats-grade-1-face
@@ -207,30 +205,24 @@ records were voided."
           (push ev rated))))
     (cons (nreverse rated) voided-count)))
 
-;; Chart helpers
+;; Bar helper
 
-(defun decklet-stats--chart (values height max-width)
-  "Render VALUES as an ASCII chart of HEIGHT rows, capped at MAX-WIDTH cols.
-Returns a multi-line string with a left-side y-axis showing the max
-stability value."
-  (when (> height 0)
-    (let* ((trimmed (if (> (length values) max-width)
-                        (nthcdr (- (length values) max-width) values)
-                      values))
-           (mx (float (apply #'max trimmed)))
-           (label (format "%6.1f" mx))
-           (pad (make-string (length label) ?\s))
-           (lines nil))
-      (dotimes (row height)
-        (let* ((threshold (* mx (/ (float (- height row)) height)))
-               (prefix (if (zerop row) (concat label " │") (concat pad " │")))
-               (cells (mapconcat
-                       (lambda (v)
-                         (if (>= v threshold) "█" " "))
-                       trimmed "")))
-          (push (concat prefix cells) lines)))
-      (push (concat pad " └" (make-string (length trimmed) ?─)) lines)
-      (mapconcat #'identity (nreverse lines) "\n"))))
+(defconst decklet-stats--bar-eighths
+  ["" "▏" "▎" "▍" "▌" "▋" "▊" "▉"]
+  "Sub-character horizontal block glyphs for 0..7 eighths of a column.")
+
+(defun decklet-stats--bar (value max-value width)
+  "Render VALUE relative to MAX-VALUE as a horizontal bar up to WIDTH cols.
+Uses Unicode eighth-block characters for 8x horizontal resolution.
+Positive values below half an eighth still show a hairline bar."
+  (if (or (<= width 0) (<= max-value 0) (<= value 0))
+      ""
+    (let* ((ratio (min 1.0 (/ (float value) max-value)))
+           (eighths (max 1 (round (* width 8 ratio))))
+           (full (/ eighths 8))
+           (rem (% eighths 8)))
+      (concat (make-string full ?█)
+              (aref decklet-stats--bar-eighths rem)))))
 
 ;; Rendering
 
@@ -301,46 +293,105 @@ stability value."
     (insert "\n")
     (if (null ratings)
         (insert "No review history yet.\n")
-      (insert (propertize "Stability (days) over time\n\n"
-                          'face 'decklet-stats-section-face))
-      (insert (decklet-stats--chart stab-series
-                                    decklet-stats-chart-height
-                                    decklet-stats-chart-max-width))
-      (insert "\n")
-      (insert (propertize "Grades: " 'face 'decklet-stats-label-face))
-      ;; Grades are single digits, so they read as a compact timeline.
-      (insert (mapconcat (lambda (ev)
-                           (decklet-stats--grade-cell (plist-get ev :grade)))
-                         ratings "")
-              "\n\n")
-      (let ((header (format "%-3s %-17s %-5s %-7s %-13s %s"
-                            "#" "When" "Grade" "Δdays"
-                            "S (pre→post)" "D (pre→post)")))
-        (insert (propertize header 'face 'decklet-stats-section-face) "\n")
-        (insert (make-string (length header) ?─) "\n"))
-      (let ((i 0))
-        (dolist (ev ratings)
-          (cl-incf i)
-          (insert
-           (format "%-3d %-17s %-5s %-7s %-13s %s\n"
-                   i
-                   (propertize (decklet-stats--format-time (plist-get ev :t))
-                               'face 'decklet-stats-last-review-face)
-                   (decklet-stats--grade-cell (plist-get ev :grade))
-                   (format "%.1f" (plist-get ev :elapsed_days))
-                   (propertize
-                    (format "%5.2f→%5.2f"
-                            (or (plist-get ev :pre_stability) 0)
-                            (plist-get ev :post_stability))
-                    'face 'decklet-stats-stability-face)
-                   (propertize
-                    (format "%4.2f→%4.2f"
-                            (or (plist-get ev :pre_difficulty) 0)
-                            (plist-get ev :post_difficulty))
-                    'face 'decklet-stats-difficulty-face))))))
+      (let* ((max-stab (float (apply #'max (mapcar (lambda (s) (or s 0.0))
+                                                   stab-series))))
+             (bar-width (max 0 decklet-stats-bar-width)))
+        (insert (propertize "Grades: " 'face 'decklet-stats-label-face))
+        ;; Grades are single digits, so they read as a compact timeline.
+        (insert (mapconcat (lambda (ev)
+                             (decklet-stats--grade-cell (plist-get ev :grade)))
+                           ratings "")
+                "\n\n")
+        (let* ((header (format "%-3s %-17s %-5s %-7s %-13s %-13s %s"
+                               "#" "When" "Grade" "Δdays"
+                               "S (pre→post)" "D (pre→post)" "Stability"))
+               (rule-len (+ (- (length header) (length "Stability"))
+                            (max (length "Stability") bar-width))))
+          (insert (propertize header 'face 'decklet-stats-section-face) "\n")
+          (insert (make-string rule-len ?─) "\n"))
+        (let ((i 0))
+          (dolist (ev ratings)
+            (cl-incf i)
+            (let* ((post-s (or (plist-get ev :post_stability) 0.0))
+                   (bar (decklet-stats--bar post-s max-stab bar-width)))
+              (insert
+               (format "%-3d %-17s %-5s %-7s %-13s %-13s %s\n"
+                       i
+                       (propertize (decklet-stats--format-time (plist-get ev :t))
+                                   'face 'decklet-stats-last-review-face)
+                       (decklet-stats--grade-cell (plist-get ev :grade))
+                       (format "%.1f" (plist-get ev :elapsed_days))
+                       (propertize
+                        (format "%5.2f→%5.2f"
+                                (or (plist-get ev :pre_stability) 0)
+                                post-s)
+                        'face 'decklet-stats-stability-face)
+                       (propertize
+                        (format "%4.2f→%4.2f"
+                                (or (plist-get ev :pre_difficulty) 0)
+                                (plist-get ev :post_difficulty))
+                        'face 'decklet-stats-difficulty-face)
+                       (propertize bar 'face 'decklet-stats-bar-face))))))))
     (goto-char (point-min))))
 
 ;; Popup buffer mode
+
+(defvar-local decklet-stats--padding-overlay nil
+  "Overlay at `point-min' holding top padding lines for vertical centering.")
+
+(defun decklet-stats--content-dimensions ()
+  "Return (MAX-WIDTH . LINE-COUNT) of the current stats buffer."
+  (save-excursion
+    (goto-char (point-min))
+    (let ((max-width 0)
+          (lines 0))
+      (while (not (eobp))
+        (let ((w (string-width
+                  (buffer-substring-no-properties
+                   (line-beginning-position) (line-end-position)))))
+          (when (> w max-width)
+            (setq max-width w)))
+        (cl-incf lines)
+        (forward-line 1))
+      (cons max-width lines))))
+
+(defun decklet-stats--center-window (&optional window)
+  "Center the current stats buffer horizontally and vertically in WINDOW."
+  (when (derived-mode-p 'decklet-stats-view-mode)
+    (let ((win (or window (get-buffer-window (current-buffer) 'visible))))
+      (when (window-live-p win)
+        (pcase-let* ((`(,content-w . ,content-h)
+                      (decklet-stats--content-dimensions))
+                     (margins (window-margins win))
+                     (total-w (+ (window-body-width win)
+                                 (or (car margins) 0)
+                                 (or (cdr margins) 0)))
+                     (left (max 0 (min (/ (- total-w content-w) 2)
+                                       (/ (- total-w 2) 2))))
+                     (win-h (window-body-height win))
+                     (top (max 0 (/ (- win-h content-h) 2)))
+                     (pad (make-string top ?\n)))
+          (setq-local left-margin-width left
+                      right-margin-width left)
+          (unless (equal margins (cons left left))
+            (set-window-margins win left left))
+          (unless (and decklet-stats--padding-overlay
+                       (overlay-buffer decklet-stats--padding-overlay))
+            (setq decklet-stats--padding-overlay
+                  (make-overlay (point-min) (point-min))))
+          (move-overlay decklet-stats--padding-overlay (point-min) (point-min))
+          (unless (equal (overlay-get decklet-stats--padding-overlay 'before-string)
+                         pad)
+            (overlay-put decklet-stats--padding-overlay 'before-string pad)))))))
+
+(defun decklet-stats--on-window-size-change (frame)
+  "Re-center visible `decklet-stats-view-mode' windows on FRAME."
+  (walk-windows
+   (lambda (win)
+     (with-current-buffer (window-buffer win)
+       (when (derived-mode-p 'decklet-stats-view-mode)
+         (decklet-stats--center-window win))))
+   'no-minibuf frame))
 
 (defvar-keymap decklet-stats-view-mode-map
   :doc "Keymap for `decklet-stats-view-mode'."
@@ -349,7 +400,14 @@ stability value."
 
 (define-derived-mode decklet-stats-view-mode special-mode "Decklet-Stats"
   "Major mode for the Decklet Stats popup buffer."
-  (setq-local truncate-lines t))
+  (setq-local truncate-lines t
+              fringes-outside-margins t)
+  (add-hook 'window-configuration-change-hook
+            #'decklet-stats--center-window nil t)
+  (add-hook 'text-scale-mode-hook
+            #'decklet-stats--center-window nil t)
+  (add-hook 'window-size-change-functions
+            #'decklet-stats--on-window-size-change))
 
 ;; Entry point
 
@@ -371,7 +429,9 @@ Selects the popup window so `q' immediately kills the buffer."
         (with-current-buffer buffer
           (decklet-stats-view-mode)
           (decklet-stats--render word meta (car result) (cdr result)))
-        (pop-to-buffer buffer)))))
+        (let ((win (pop-to-buffer buffer)))
+          (with-current-buffer buffer
+            (decklet-stats--center-window win)))))))
 
 ;; Heatmap
 
@@ -609,7 +669,9 @@ review day via `decklet-day-start-time'.  WEEKS defaults to
     (with-current-buffer buffer
       (decklet-stats-view-mode)
       (decklet-stats--render-heatmap events weeks))
-    (pop-to-buffer buffer)))
+    (let ((win (pop-to-buffer buffer)))
+      (with-current-buffer buffer
+        (decklet-stats--center-window win)))))
 
 ;; Minor mode
 
