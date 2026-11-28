@@ -82,32 +82,17 @@ also contain:
   "List of variable symbols currently overridden by the active deck.")
 
 (defun decklet-switch--parse-spec (name spec)
-  "Validate SPEC for deck NAME and return (DIRECTORY VARS ON-SWITCH)."
-  (cond
-   ((stringp spec)
-    (when (string-empty-p spec)
-      (user-error "Deck %S has an empty directory" name))
-    (list spec nil nil))
-   ((and (listp spec) (keywordp (car spec)))
-    (let ((dir (plist-get spec :directory))
-          (vars (plist-get spec :vars))
-          (on-switch (plist-get spec :on-switch)))
-      (unless (and (stringp dir) (not (string-empty-p dir)))
-        (user-error "Deck %S is missing a valid :directory" name))
-      (unless (listp vars)
-        (user-error "Deck %S :vars must be an alist of (SYMBOL . VALUE)" name))
-      (dolist (item vars)
-        (unless (and (consp item) (symbolp (car item)))
-          (user-error "Deck %S :vars entry must be (SYMBOL . VALUE), got %S"
-                      name item)))
-      (when (assq 'decklet-directory vars)
-        (user-error "Deck %S: use :directory instead of :vars for `decklet-directory'"
-                    name))
-      (when (and on-switch (not (functionp on-switch)))
-        (user-error "Deck %S :on-switch must be a function" name))
-      (list dir vars on-switch)))
-   (t
-    (user-error "Invalid deck spec for %S" name))))
+  "Return (DIRECTORY VARS ON-SWITCH) for deck NAME's SPEC."
+  (let* ((plist (and (listp spec) spec))
+         (dir (if (stringp spec) spec (plist-get plist :directory)))
+         (vars (plist-get plist :vars))
+         (on-switch (plist-get plist :on-switch)))
+    (unless (and (stringp dir) (not (string-empty-p dir)))
+      (user-error "Deck %S is missing a valid :directory" name))
+    (when (assq 'decklet-directory vars)
+      (user-error "Deck %S: use :directory instead of :vars for `decklet-directory'"
+                  name))
+    (list dir vars on-switch)))
 
 (defun decklet-switch--set-var (symbol value)
   "Set SYMBOL's default value to VALUE, invoking any custom `:set' setter."
