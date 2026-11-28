@@ -6,11 +6,10 @@ card's file is.
 
 ## Setup
 
-Playback uses [mpv](https://mpv.io/), which must be on `PATH`:
-
-```bash
-brew install mpv
-```
+The default player runs [mpv](https://mpv.io/) over a Unix socket (macOS and
+Linux), so `mpv` must be on `PATH` (for example `brew install mpv` or your
+Linux package manager). On Windows, replace `decklet-audio-player-function`
+with another player.
 
 ```emacs-lisp
 (use-package decklet-audio
