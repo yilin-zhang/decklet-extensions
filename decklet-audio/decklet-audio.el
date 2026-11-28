@@ -184,10 +184,8 @@ stopped playing.  The next play starts it again."
 (defun decklet-audio--mpv-cleanup-at-session-end ()
   "Stop the mpv daemon when no Decklet review or edit buffer remains."
   (let ((current (current-buffer))
-        (review (and (boundp 'decklet-review-buffer-name)
-                     (get-buffer decklet-review-buffer-name)))
-        (edit (and (boundp 'decklet-edit-buffer-name)
-                   (get-buffer decklet-edit-buffer-name))))
+        (review (get-buffer decklet-review-buffer-name))
+        (edit (get-buffer decklet-edit-buffer-name)))
     (unless (or (and review (not (eq review current)))
                 (and edit (not (eq edit current))))
       (decklet-audio--mpv-cleanup))))
