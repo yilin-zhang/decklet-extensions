@@ -15,7 +15,7 @@
 (ert-deftest decklet-fsrs-tuner-integration/apply-feeds-real-scheduler ()
   "Applying a tuned vector installs it and the FSRS scheduler accepts it."
   (decklet-test--with-temp-db
-    (let* ((decklet-fsrs-tuner-output-file "fsrs-parameters.json")
+    (let* ((decklet-fsrs-tuner-output-file "fsrs-tuner/parameters.json")
            (file (decklet-fsrs-tuner--output-file))
            ;; Start from the library defaults and nudge the first weight
            ;; within its bounds, so the vector is both distinguishable
@@ -24,6 +24,7 @@
                      (aset v 0 (+ (aref v 0) 0.01))
                      (append v nil))))
       (should (string-prefix-p (expand-file-name decklet-directory) file))
+      (make-directory (file-name-directory file) t)
       (with-temp-file file
         (insert (json-encode `((parameters . ,(vconcat params))))))
       (let ((applied (decklet-fsrs-tuner-apply)))

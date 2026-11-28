@@ -42,7 +42,7 @@ hf download hexgrad/Kokoro-82M \
   ;; (decklet-tts-kokoro-display-log t)
   ;; Pronunciation file and audio folder; relative names are inside
   ;; `decklet-directory'.
-  ;; (decklet-tts-kokoro-manifest-file "kokoro.json")
+  ;; (decklet-tts-kokoro-manifest-file "audio/tts-kokoro/manifest.json")
   ;; (decklet-tts-kokoro-audio-directory "audio/tts-kokoro")
   :after decklet-audio
   :demand t)

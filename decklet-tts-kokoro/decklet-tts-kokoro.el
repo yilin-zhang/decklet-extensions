@@ -48,7 +48,7 @@
   :type 'directory
   :group 'decklet-tts-kokoro)
 
-(defcustom decklet-tts-kokoro-manifest-file "kokoro.json"
+(defcustom decklet-tts-kokoro-manifest-file "audio/tts-kokoro/manifest.json"
   "Pronunciation sidecar file.
 A relative name is resolved against `decklet-directory'."
   :type 'file

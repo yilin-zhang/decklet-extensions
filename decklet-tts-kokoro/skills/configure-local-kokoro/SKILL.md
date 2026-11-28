@@ -46,7 +46,7 @@ Do not install Python packages globally, modify shell startup files, use
 
 ## Configure Emacs
 
-Put runtime choices in Elisp, never in `decklet/kokoro.json`. A typical US
+Put runtime choices in Elisp, never in `audio/tts-kokoro/manifest.json`. A typical US
 English configuration is:
 
 ```elisp

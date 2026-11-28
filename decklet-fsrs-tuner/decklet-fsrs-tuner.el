@@ -45,7 +45,7 @@
   :type 'directory
   :group 'decklet-fsrs-tuner)
 
-(defcustom decklet-fsrs-tuner-output-file "fsrs-parameters.json"
+(defcustom decklet-fsrs-tuner-output-file "fsrs-tuner/parameters.json"
   "File the tuned parameters are written to.
 A relative name is resolved against `decklet-directory'."
   :type 'file

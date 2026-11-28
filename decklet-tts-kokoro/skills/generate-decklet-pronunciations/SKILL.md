@@ -1,6 +1,6 @@
 ---
 name: generate-decklet-pronunciations
-description: Resolve, audit, and batch-generate accurate local English pronunciation audio for Decklet cards with Kokoro. Use when the user asks to generate missing Decklet audio, repair stale pronunciations, audit ambiguous word readings, or backfill the card-ID-keyed kokoro.json sidecar and Kokoro MP3 cache.
+description: Resolve, audit, and batch-generate accurate local English pronunciation audio for Decklet cards with Kokoro. Use when the user asks to generate missing Decklet audio, repair stale pronunciations, audit ambiguous word readings, or backfill the card-ID-keyed Kokoro manifest and MP3 cache.
 ---
 
 # Generate Decklet Pronunciations
@@ -32,7 +32,7 @@ overrides them:
 
 ```text
 DB:       <decklet>/decklet.sqlite
-Manifest: <decklet>/kokoro.json
+Manifest: <decklet>/audio/tts-kokoro/manifest.json
 Audio:    <decklet>/audio/tts-kokoro/
 Model:    ~/Models/Kokoro-82M/
 ```
@@ -56,7 +56,7 @@ Write the work queue to a temporary JSONL file without generating audio:
 ```bash
 uv run --no-sync --offline decklet-tts-kokoro scan \
   --db <decklet>/decklet.sqlite \
-  --manifest <decklet>/kokoro.json \
+  --manifest <decklet>/audio/tts-kokoro/manifest.json \
   --out-dir <decklet>/audio/tts-kokoro \
   --accent en-us
 ```
@@ -104,7 +104,7 @@ For one resolution, use `set`:
 ```bash
 uv run --no-sync --offline decklet-tts-kokoro set \
   --db <decklet>/decklet.sqlite \
-  --manifest <decklet>/kokoro.json \
+  --manifest <decklet>/audio/tts-kokoro/manifest.json \
   --out-dir <decklet>/audio/tts-kokoro \
   --card-id CARD_ID \
   --auto \
@@ -129,7 +129,7 @@ Then update the manifest once:
 ```bash
 uv run --no-sync --offline decklet-tts-kokoro set-batch \
   --db <decklet>/decklet.sqlite \
-  --manifest <decklet>/kokoro.json \
+  --manifest <decklet>/audio/tts-kokoro/manifest.json \
   --out-dir <decklet>/audio/tts-kokoro \
   --accent en-us \
   --input /tmp/decklet-kokoro-resolutions.jsonl
@@ -152,7 +152,7 @@ After all resolvable records are valid, preview the complete sync:
 ```bash
 uv run --no-sync --offline decklet-tts-kokoro sync \
   --db <decklet>/decklet.sqlite \
-  --manifest <decklet>/kokoro.json \
+  --manifest <decklet>/audio/tts-kokoro/manifest.json \
   --out-dir <decklet>/audio/tts-kokoro \
   --model-dir <model> \
   --accent en-us \
@@ -180,4 +180,4 @@ Run `scan` again. Report:
 - any generation failures.
 
 Never modify Decklet's SQLite schema. Never put voice, model path, speed, or
-device settings in `kokoro.json`; those belong to Elisp configuration.
+device settings in `manifest.json`; those belong to Elisp configuration.

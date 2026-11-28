@@ -19,7 +19,7 @@ You need [`uv`](https://docs.astral.sh/uv/) on `PATH`.
   :custom
   ;; Where to save the tuned parameters; a relative name is inside
   ;; `decklet-directory'.
-  ;; (decklet-fsrs-tuner-output-file "fsrs-parameters.json")
+  ;; (decklet-fsrs-tuner-output-file "fsrs-tuner/parameters.json")
   ;; Minimum reviews needed to tune.
   ;; (decklet-fsrs-tuner-min-reviews 400)
   ;; Apply saved parameters when the package loads.
