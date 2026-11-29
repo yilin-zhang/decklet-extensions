@@ -1,10 +1,8 @@
 # decklet-audit
 
-Spot-check mature [Decklet](https://github.com/yilin-zhang/decklet) review
-cards, farthest due date first. Each card takes one of three in-memory
-decisions: mark as forgotten (`Again`), archive, or leave untouched. Nothing
-writes to the database or review log until you confirm at the end of the
-session, so `u` undoes freely across all three choices.
+Review mature [Decklet](https://github.com/yilin-zhang/decklet) cards
+scheduled far in the future, so you can catch words you forgot and archive
+words you have learned.
 
 ## Setup
 
@@ -24,31 +22,32 @@ session, so `u` undoes freely across all three choices.
 
 ## Usage
 
-Run `M-x decklet-audit` to open an audit session in `*Decklet Audit*` (or
-switch to it if one is already open). Audit and normal review cannot run at
-the same time. Review extensions and hooks (audio, images, card backs, browser
-lookup) work as in normal review.
+Run `M-x decklet-audit` to open an audit session in `*Decklet Audit*`, or
+switch to it if one is already open. By default, it picks up to 20 review cards
+due at least a year from now, farthest first.
 
-With Evil, add `*Decklet Audit*` to `evil-buffer-regexps` alongside
-`*Decklet Review*`:
+Audit and normal review cannot run at the same time. Review hooks and UI
+extensions work in `*Decklet Audit*` as in normal review.
+
+| Key | Action |
+|---|---|
+| `1` | Mark as forgotten (rated `Again` on commit) |
+| `2` | Mark to archive |
+| `n` | Keep unchanged |
+| `u` | Go back to the previous card and change its mark |
+| `q` | End the session |
+
+Changes are held until the session closes, so `u` can change any earlier mark.
+On exit, Decklet asks to confirm with a summary (such as
+`Apply audit (2 forget, 4 archive, 14 keep)?`). Answering `y` applies the
+marks, and answering `n` discards them.
+
+With Evil, add `*Decklet Audit*` to `evil-buffer-regexps`:
 
 ```emacs-lisp
 (with-eval-after-load 'evil
   (add-to-list 'evil-buffer-regexps '("\\`\\*Decklet Audit\\*\\'" . nil)))
 ```
-
-| Key | Action |
-|---|---|
-| `1` | Forget (apply as `Again` on commit) |
-| `2` | Archive (archive on commit) |
-| `n` | Keep (leave scheduling and review log untouched) |
-| `u` | Undo to the previous card and change its decision |
-| `q` | End the session and prompt to apply pending decisions |
-
-When the session closes, Decklet prompts once with the summary (for example,
-`Apply audit (2 forget, 4 archive, 14 keep)?`). Answering `y` rates the
-forgotten cards as `Again` and archives the archived ones; answering `n`
-discards the session without modifying the database or review log.
 
 ## License
 

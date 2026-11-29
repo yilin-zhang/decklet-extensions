@@ -20,12 +20,8 @@
 
 ;;; Commentary:
 
-;; Spot-check mature Decklet review cards, farthest due date first.
-;; Each card takes one of three in-memory decisions: Forget (rate as
-;; Again), Archive, or Keep (leave untouched).  Because nothing is
-;; written during the session, `u' undoes freely across all three
-;; choices.  Pending changes are applied after confirmation when the
-;; session ends.
+;; Review mature Decklet cards scheduled far in the future, so you can
+;; catch words you forgot and archive words you have learned.
 
 ;;; Code:
 
@@ -318,8 +314,7 @@ Highlights LABEL when CURRENT equals DECISION."
 (defun decklet-audit ()
   "Audit mature review cards, farthest due date first.
 Switch to an open audit session if one exists, and refuse to start while
-a normal review session is active.  Decisions stay in memory until the
-session closes, so `u' undoes freely across Forget, Archive, and Keep."
+a normal review session is active."
   (interactive)
   (if-let* ((buf (decklet-audit--review-buffer)))
       (if (buffer-local-value 'decklet-audit-mode buf)
