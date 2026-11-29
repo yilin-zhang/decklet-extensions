@@ -33,7 +33,7 @@
             (when (buffer-live-p buf)
               (kill-buffer buf)))))
       (should (equal '("lucid" "dirt") confirmed))
-      (should (equal '("dirt" "lucid") (decklet-list-words)))
+      (should (equal '("dirt" "lucid") (decklet-test--list-words)))
       (should (equal "A *lucid* dream"
                      (decklet-get-card-hint (decklet-get-card-id-by-word "lucid"))))
       (should-not (decklet-get-card-hint (decklet-get-card-id-by-word "dirt"))))))

@@ -89,26 +89,21 @@ date first."
 
 (defun decklet-audit--select-card-ids ()
   "Return review card ids to audit, ordered by due date descending."
-  (let* ((min-due (and decklet-audit-min-days-until-due
-                       (format-time-string
-                        "%FT%TZ"
-                        (time-add (current-time)
-                                  (* decklet-audit-min-days-until-due 86400))
-                        t)))
-         (cards (seq-filter
-                 (lambda (card)
-                   (when-let* ((due (decklet-card-meta-due
-                                     (plist-get card :meta))))
-                     (or (null min-due) (not (string< due min-due)))))
-                 (decklet-list-cards 'review)))
-         (sorted (seq-sort-by
-                  (lambda (card)
-                    (decklet-card-meta-due (plist-get card :meta)))
-                  #'string> cards))
-         (ids (mapcar (lambda (card) (plist-get card :card-id)) sorted)))
-    (if decklet-audit-limit
-        (seq-take ids decklet-audit-limit)
-      ids)))
+  (let ((min-due (and decklet-audit-min-days-until-due
+                      (format-time-string
+                       "%FT%TZ"
+                       (time-add (current-time)
+                                 (* decklet-audit-min-days-until-due 86400))
+                       t))))
+    (mapcar #'car
+            (decklet-db-select
+             "SELECT card_id FROM cards
+               WHERE archived_at IS NULL
+                 AND state = 'review'
+                 AND (? IS NULL OR due >= ?)
+               ORDER BY due DESC
+               LIMIT ?;"
+             (list min-due min-due (or decklet-audit-limit -1))))))
 
 ;; UI components
 
@@ -250,7 +245,7 @@ Highlights LABEL when CURRENT equals DECISION."
     (let (forgotten archived kept)
       (decklet-with-db
         (dolist (id decklet-audit--card-ids)
-          (when (decklet-card-exists-p id)
+          (when (decklet-get-card-word id)
             (pcase (gethash id decklet-audit--decisions)
               ('forget (push id forgotten))
               ('archive (push id archived))
@@ -329,7 +324,7 @@ a normal review session is active."
                   (seq-remove
                    (lambda (id)
                      (or (gethash id decisions)
-                         (not (decklet-card-exists-p id))))
+                         (not (decklet-get-card-word id))))
                    ids)))
                (decklet-review-buffer-name decklet-audit-buffer-name)
                (decklet-review-queue-function queue-fn)

@@ -20,10 +20,10 @@
 
 ;;; Commentary:
 
-;; Fits Decklet's FSRS parameters to `decklet-review-log-file'.  A
-;; Python tool (`uv run decklet-fsrs-tuner') runs py-fsrs's optimizer
-;; and writes the 21 weights to a JSON file, which this package applies
-;; with `decklet-set-fsrs-parameters'.
+;; Fits `decklet-fsrs-parameters' to `decklet-review-log-file' using
+;; py-fsrs's optimizer.  The bundled Python tool writes the fitted
+;; weights to JSON, and `decklet-fsrs-tuner-apply' loads them into
+;; Decklet.
 
 ;;; Code:
 
@@ -146,9 +146,9 @@ available or it could not be parsed."
     (if (null params)
         (when (called-interactively-p 'any)
           (message "Decklet FSRS tuner: no usable parameters at %s" file))
-      ;; Unlike `customize-set-variable', this does not mark the option
-      ;; as customized, and it drops the cached scheduler.
-      (decklet-set-fsrs-parameters params)
+      ;; `setopt' invokes `:set' (dropping the cached scheduler) without
+      ;; marking the option as saved.
+      (setopt decklet-fsrs-parameters params)
       (when (called-interactively-p 'any)
         (message "Decklet FSRS tuner: applied %d parameters from %s"
                  (length params) file))

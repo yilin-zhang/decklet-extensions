@@ -56,8 +56,9 @@
         (should (eql near decklet-current-card-id))
         ;; Nothing has been written to SQLite or the review log yet.
         (should-not (decklet-test--read-log))
-        (should (equal (mapcar (lambda (c) (plist-get c :card-id))
-                               (decklet-list-cards 'archived))
+        (should (equal (mapcar #'car
+                               (decklet-db-select
+                                "SELECT card_id FROM cards WHERE archived_at IS NOT NULL ORDER BY word;"))
                        (list archived)))
         ;; Undo back to MID, switch archive -> keep, then mark NEAR as archive.
         (decklet-review-undo)
@@ -79,8 +80,9 @@
       (should (= 500.0 (decklet-card-meta-stability (decklet-get-card-meta mid))))
       (should (= 100.0 (decklet-card-meta-stability (decklet-get-card-meta too-soon))))
       ;; NEAR was archived alongside ALREADY-ARCHIVED.
-      (should (equal (mapcar (lambda (c) (plist-get c :card-id))
-                             (decklet-list-cards 'archived))
+      (should (equal (mapcar #'car
+                             (decklet-db-select
+                              "SELECT card_id FROM cards WHERE archived_at IS NOT NULL ORDER BY word;"))
                      (list archived near))))))
 
 (ert-deftest decklet-audit-integration/cancel-leaves-db-and-log-untouched ()
