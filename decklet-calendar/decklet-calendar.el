@@ -102,8 +102,7 @@ Dates follow the review day defined by `decklet-day-rollover-hour'."
          (cutoff (time-add day-start (days-to-time decklet-calendar-days-ahead)))
          (day-start-ts (format-time-string "%FT%TZ" day-start t))
          (cutoff-ts (format-time-string "%FT%TZ" cutoff t))
-         (offset (format "%+d hours"
-                         (- (min 23 (max 0 decklet-day-rollover-hour)))))
+         (offset (format "%+d hours" (- decklet-day-rollover-hour)))
          (rows nil)
          (overdue-count 0))
     (decklet-with-db

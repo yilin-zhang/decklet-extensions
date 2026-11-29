@@ -241,28 +241,27 @@ Highlights LABEL when CURRENT equals DECISION."
 
 (defun decklet-audit--on-quit ()
   "Prompt to apply pending audit decisions when the audit buffer closes."
-  (when decklet-audit-mode
-    (let (forgotten archived kept)
-      (decklet-with-db
-        (dolist (id decklet-audit--card-ids)
-          (when (decklet-get-card-word id)
-            (pcase (gethash id decklet-audit--decisions)
-              ('forget (push id forgotten))
-              ('archive (push id archived))
-              ('keep (push id kept)))))
-        (setq forgotten (nreverse forgotten)
-              archived (nreverse archived))
-        (when (and (or forgotten archived)
-                   (condition-case nil
-                       (y-or-n-p
-                        (format "Apply audit (%d forget, %d archive, %d keep)? "
-                                (length forgotten) (length archived)
-                                (length kept)))
-                     (quit nil)))
-          (dolist (id forgotten) (decklet-rate-card id 1))
-          (dolist (id archived) (decklet-archive-card id))
-          (message "Audit applied: %d forgotten, %d archived"
-                   (length forgotten) (length archived)))))))
+  (let (forgotten archived kept)
+    (decklet-with-db
+      (dolist (id decklet-audit--card-ids)
+        (when (decklet-get-card-word id)
+          (pcase (gethash id decklet-audit--decisions)
+            ('forget (push id forgotten))
+            ('archive (push id archived))
+            ('keep (push id kept)))))
+      (setq forgotten (nreverse forgotten)
+            archived (nreverse archived))
+      (when (and (or forgotten archived)
+                 (condition-case nil
+                     (y-or-n-p
+                      (format "Apply audit (%d forget, %d archive, %d keep)? "
+                              (length forgotten) (length archived)
+                              (length kept)))
+                   (quit nil)))
+        (dolist (id forgotten) (decklet-rate-card id 1))
+        (dolist (id archived) (decklet-archive-card id))
+        (message "Audit applied: %d forgotten, %d archived"
+                 (length forgotten) (length archived))))))
 
 ;; Minor mode and entry point
 

@@ -117,7 +117,7 @@ when the socket is unreachable."
     (unless (executable-find "mpv")
       (user-error "The mpv executable was not found on PATH"))
     ;; A socket file left by a dead daemon would make mpv's bind fail.
-    (ignore-errors (delete-file decklet-audio-mpv-socket))
+    (delete-file decklet-audio-mpv-socket)
     (setq decklet-audio--mpv-process
           (make-process :name "decklet-audio-mpv"
                         :command (append (list "mpv" "--idle=yes" "--no-video"
@@ -171,7 +171,7 @@ Each call restarts the idle timer."
     (when (process-live-p decklet-audio--mpv-process)
       (delete-process decklet-audio--mpv-process)))
   (setq decklet-audio--mpv-process nil)
-  (ignore-errors (delete-file decklet-audio-mpv-socket)))
+  (delete-file decklet-audio-mpv-socket))
 
 ;;;###autoload
 (defun decklet-audio-stop-daemon ()
