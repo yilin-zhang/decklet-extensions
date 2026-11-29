@@ -33,6 +33,7 @@
 ;;; Code:
 
 (require 'json)
+(require 'seq)
 (require 'subr-x)
 (require 'decklet)
 
@@ -183,11 +184,13 @@ stopped playing.  The next play starts it again."
 
 (defun decklet-audio--mpv-cleanup-at-session-end ()
   "Stop the mpv daemon when no Decklet review or edit buffer remains."
-  (let ((current (current-buffer))
-        (review (get-buffer decklet-review-buffer-name))
-        (edit (get-buffer decklet-edit-buffer-name)))
-    (unless (or (and review (not (eq review current)))
-                (and edit (not (eq edit current))))
+  (let ((current (current-buffer)))
+    (unless (seq-some (lambda (buffer)
+                        (and (not (eq buffer current))
+                             (with-current-buffer buffer
+                               (derived-mode-p 'decklet-review-mode
+                                               'decklet-edit-mode))))
+                      (buffer-list))
       (decklet-audio--mpv-cleanup))))
 
 (add-hook 'decklet-review-quit-hook #'decklet-audio--mpv-cleanup-at-session-end)
