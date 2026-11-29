@@ -8,6 +8,7 @@ an Emacs spaced-repetition system for language learners.
 | Package | Description |
 |---|---|
 | [`decklet-audio`](./decklet-audio/) | Audio playback layer for card pronunciation |
+| [`decklet-audit`](./decklet-audit/) | Spot-check mature cards farthest in the future |
 | [`decklet-calendar`](./decklet-calendar/) | Highlight due card counts in the Emacs calendar |
 | [`decklet-cloze`](./decklet-cloze/) | Typing-based cloze practice during review |
 | [`decklet-fsrs-tuner`](./decklet-fsrs-tuner/) | Optimize FSRS parameters from review history |
