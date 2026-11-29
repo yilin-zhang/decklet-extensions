@@ -100,10 +100,31 @@ Dates follow the review day defined by `decklet-day-rollover-hour'."
   (let* ((due-counts (make-hash-table :test 'equal))
          (day-start (decklet-day-start-time))
          (cutoff (time-add day-start (days-to-time decklet-calendar-days-ahead)))
-         (result (decklet-with-db
-                   (decklet-db-due-counts-by-date day-start cutoff)))
-         (rows (plist-get result :rows))
-         (overdue-count (plist-get result :overdue)))
+         (day-start-ts (format-time-string "%FT%TZ" day-start t))
+         (cutoff-ts (format-time-string "%FT%TZ" cutoff t))
+         (offset (format "%+d hours"
+                         (- (min 23 (max 0 decklet-day-rollover-hour)))))
+         (rows nil)
+         (overdue-count 0))
+    (decklet-with-db
+      (setq rows
+            (decklet-db-select
+             "SELECT date(due, 'localtime', ?) AS due_date, COUNT(*)
+                FROM cards
+               WHERE archived_at IS NULL
+                 AND last_review IS NOT NULL
+                 AND due >= ?
+                 AND due < ?
+               GROUP BY due_date;"
+             (list offset day-start-ts cutoff-ts)))
+      (setq overdue-count
+            (or (caar (decklet-db-select
+                       "SELECT COUNT(*) FROM cards
+                         WHERE archived_at IS NULL
+                           AND last_review IS NOT NULL
+                           AND due < ?;"
+                       (list day-start-ts)))
+                0)))
     ;; Rows hold one YYYY-MM-DD local date each; calendar dates are
     ;; (MONTH DAY YEAR).
     (dolist (row rows)
