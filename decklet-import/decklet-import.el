@@ -132,7 +132,7 @@ ROWS should be a list of (STEM WORD USAGE)."
                  (decklet-import-kindle--read-rows db-file)))
          (word-count (seq-count (lambda (line) (not (string-prefix-p "#" line))) lines))
          (message-prefix (format "Extracted %d unique words." word-count)))
-    (decklet-add-card-batch
+    (decklet-batch-add-card
      lines
      :buffer-name decklet-import-kindle-buffer-name
      :title "Decklet Kindle Vocab Import"
@@ -166,7 +166,7 @@ ROWS should be a list of (STEM WORD USAGE)."
                                   "Failed to query database")
                                  "\n" t))))
          (message-prefix (format "Extracted %d unique words." (length words))))
-    (decklet-add-card-batch
+    (decklet-batch-add-card
      words
      :buffer-name decklet-import-kobo-buffer-name
      :title "Decklet Kobo Vocab Import"

@@ -4,7 +4,7 @@
 
 ;; Runs without the `decklet' stub.  The lines the importer produces are
 ;; handed to the real batch-add buffer and confirmed, so the option plist
-;; and the hint syntax are checked against the real `decklet-add-card-batch'.
+;; and the hint syntax are checked against the real `decklet-batch-add-card'.
 
 ;;; Code:
 
@@ -22,14 +22,14 @@
            (confirmed nil))
       (cl-letf (((symbol-function 'pop-to-buffer) #'ignore)
                 ((symbol-function 'quit-window) #'ignore))
-        (decklet-add-card-batch lines
+        (decklet-batch-add-card lines
                                 :buffer-name "*decklet-import-integration*"
                                 :title "Import test"
                                 :on-confirm (lambda (words) (setq confirmed words)))
         (let ((buf (get-buffer "*decklet-import-integration*")))
           (unwind-protect
               (with-current-buffer buf
-                (decklet-add-card-batch-confirm))
+                (decklet-batch-add-confirm))
             (when (buffer-live-p buf)
               (kill-buffer buf)))))
       (should (equal '("lucid" "dirt") confirmed))
