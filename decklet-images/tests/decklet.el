@@ -5,7 +5,7 @@
 (defvar decklet-cards-deleted-functions nil)
 (defvar decklet-review-fixed-components nil)
 (defvar decklet-review-floating-components nil)
-(defvar decklet-edit-sidecar-columns nil)
+(defvar decklet-edit-columns nil)
 
 (defmacro decklet-with-db (&rest body)
   (declare (indent 0))

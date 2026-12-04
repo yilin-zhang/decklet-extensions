@@ -390,6 +390,22 @@ image."
         :value #'decklet-images-edit-column-value)
   "Edit-table column descriptor for image presence.")
 
+(defun decklet-images--register-edit-column ()
+  "Insert `decklet-images-edit-column' after \"Back\" in `decklet-edit-columns'.
+Append it at the end when \"Back\" is absent.  No-op if already present."
+  (let ((cols (default-value 'decklet-edit-columns)))
+    (unless (member decklet-images-edit-column cols)
+      (let ((pos (seq-position cols "Back"
+                               (lambda (col name)
+                                 (equal (plist-get col :name) name)))))
+        (set-default
+         'decklet-edit-columns
+         (if pos
+             (append (seq-take cols (1+ pos))
+                     (list decklet-images-edit-column)
+                     (seq-drop cols (1+ pos)))
+           (append cols (list decklet-images-edit-column))))))))
+
 ;; Lifecycle hook handlers
 
 (defun decklet-images--on-cards-deleted (events)
@@ -420,7 +436,7 @@ set up when the package loads, whether or not the mode is on."
 ;; deleted card loses its image even when no buffer has the mode on.
 
 (add-hook 'decklet-cards-deleted-functions #'decklet-images--on-cards-deleted)
-(add-to-list 'decklet-edit-sidecar-columns decklet-images-edit-column t)
+(decklet-images--register-edit-column)
 (decklet-images--register-indicator)
 
 (provide 'decklet-images)

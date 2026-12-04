@@ -19,8 +19,11 @@ It also registers the edit column."
                     decklet-review-component-space
                     decklet-images-component-indicator)
                   (default-value 'decklet-review-floating-components)))
-  (should (memq decklet-images-edit-column
-                (default-value 'decklet-edit-sidecar-columns))))
+  (let* ((cols (default-value 'decklet-edit-columns))
+         (back-pos (seq-position cols "Back"
+                                 (lambda (col name)
+                                   (equal (plist-get col :name) name)))))
+    (should (eq decklet-images-edit-column (nth (1+ back-pos) cols)))))
 
 (ert-deftest decklet-images-integration/set-file-then-delete-card-removes-image ()
   "An installed image is found by word, and the real delete hook removes it."
