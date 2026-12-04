@@ -206,7 +206,7 @@ An unreadable lock reads as held by an unknown host."
     (setq decklet-icloud--lock-file nil)
     (when (equal (plist-get (decklet-icloud--read-lock file) :host)
                  (decklet-icloud--host))
-      (ignore-errors (delete-file file)))))
+      (delete-file file))))
 
 ;; Hooks
 
