@@ -34,7 +34,7 @@
              "archived-card" :added-date ts-added :last-review ts-last
              :due (decklet-test--ts (time-add day-start (seconds-to-time 3600))))))
       (decklet-archive-card archived)
-      (decklet--add-card "new-unreviewed")
+      (decklet-add-card "new-unreviewed")
       (decklet-test--add-card-meta
        "overdue-card" :added-date ts-added :last-review ts-last
        :due (decklet-test--ts (time-subtract day-start (seconds-to-time 60))))

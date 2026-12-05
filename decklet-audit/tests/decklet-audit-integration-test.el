@@ -37,7 +37,7 @@
                       :due (decklet-audit-test--due-days 700)))
            (decklet-audit-limit 20)
            (decklet-audit-min-days-until-due 365))
-      (decklet--add-card "fresh")
+      (decklet-add-card "fresh")
       (decklet-archive-card archived)
       (decklet-audit)
       (with-current-buffer decklet-audit-buffer-name
@@ -107,7 +107,7 @@
       (should (eq :review (decklet-card-meta-state (decklet-get-card-meta far))))
       (should (= 400.0 (decklet-card-meta-stability (decklet-get-card-meta far))))
       ;; Audit also refuses to start while a normal review session is active.
-      (decklet--add-card "due-now")
+      (decklet-add-card "due-now")
       (unwind-protect
           (progn
             (decklet-review)

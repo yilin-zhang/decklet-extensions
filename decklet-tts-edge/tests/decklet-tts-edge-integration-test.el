@@ -31,7 +31,7 @@ the user's Trash; the function is stubbed instead."
 (ert-deftest decklet-tts-edge-integration/args-follow-core-paths ()
   "Sync and generate use Decklet's DB and audio/tts-edge under it."
   (decklet-test--with-temp-db
-    (let* ((id (plist-get (decklet--add-card "lucid") :card-id))
+    (let* ((id (plist-get (decklet-add-card "lucid") :card-id))
            (out-dir (expand-file-name "audio/tts-edge" decklet-directory))
            (decklet-tts-edge-display-log nil)
            calls)
@@ -51,8 +51,8 @@ the user's Trash; the function is stubbed instead."
   "Deleting or renaming a card moves its audio to the trash."
   (decklet-test--with-temp-db
     (let* ((trash-dir (expand-file-name "trash" decklet-directory))
-           (deleted (plist-get (decklet--add-card "lucid") :card-id))
-           (renamed (plist-get (decklet--add-card "colour") :card-id)))
+           (deleted (plist-get (decklet-add-card "lucid") :card-id))
+           (renamed (plist-get (decklet-add-card "colour") :card-id)))
       (dolist (id (list deleted renamed))
         (let ((path (decklet-tts-edge-audio-path id)))
           (make-directory (file-name-directory path) t)
@@ -71,7 +71,7 @@ the user's Trash; the function is stubbed instead."
   "A card plays its Edge file unless a resolver at the default depth has one.
 This holds even when the other generator was loaded first."
   (decklet-test--with-temp-db
-    (let* ((id (plist-get (decklet--add-card "lucid") :card-id))
+    (let* ((id (plist-get (decklet-add-card "lucid") :card-id))
            (edge (expand-file-name (format "audio/tts-edge/%d.mp3" id)
                                    decklet-directory))
            (other (expand-file-name "other.mp3" decklet-directory))

@@ -17,7 +17,7 @@
   (decklet-test--with-temp-db
     (let ((mature (decklet-test--add-card-meta "lucid" :stability 30.0
                                                :difficulty 5.0))
-          (fresh (plist-get (decklet--add-card "vivid") :card-id)))
+          (fresh (plist-get (decklet-add-card "vivid") :card-id)))
       (decklet-set-card-hint mature "clear, *lucid* prose")
       (decklet-set-card-hint fresh "bright, *vivid* color")
       (cl-letf (((symbol-function 'decklet-cloze--schedule-prompt) #'ignore))

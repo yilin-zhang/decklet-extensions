@@ -32,14 +32,14 @@
           (progn
             (decklet-switch "en")
             (decklet-with-db
-              (decklet--add-card "apple"))
+              (decklet-add-card "apple"))
             ;; Switching to ja sets retention to 0.85 and opens a fresh DB.
             (decklet-switch "ja")
             (should (= 0.85 decklet-desired-retention))
             (should-not decklet--fsrs-scheduler)
             (decklet-with-db
               (should-not (decklet-get-card-id-by-word "apple"))
-              (decklet--add-card "ringo")
+              (decklet-add-card "ringo")
               ;; Trigger scheduler creation so we can verify restoration drops it.
               (should (decklet--get-fsrs-scheduler)))
             ;; Switching back to en restores retention and drops the scheduler.

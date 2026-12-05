@@ -15,7 +15,7 @@
 (ert-deftest decklet-audio-integration/audio-file-resolves-real-card ()
   "Resolvers get the real card's id and word; with none, there is no audio."
   (decklet-test--with-temp-db
-    (let* ((id (plist-get (decklet--add-card "lucid") :card-id))
+    (let* ((id (plist-get (decklet-add-card "lucid") :card-id))
            (file (expand-file-name "lucid.mp3" decklet-directory))
            (decklet-audio-resolver-functions nil))
       (with-temp-file file (insert "mp3"))

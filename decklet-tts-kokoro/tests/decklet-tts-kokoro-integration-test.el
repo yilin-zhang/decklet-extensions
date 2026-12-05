@@ -31,7 +31,7 @@ the user's Trash; the function is stubbed instead."
 (ert-deftest decklet-tts-kokoro-integration/audio-finds-kokoro-file ()
   "`decklet-audio-file' finds a card's Kokoro file through the resolver."
   (decklet-test--with-temp-db
-    (let* ((id (plist-get (decklet--add-card "lucid") :card-id))
+    (let* ((id (plist-get (decklet-add-card "lucid") :card-id))
            (decklet-tts-kokoro-audio-directory "audio/tts-kokoro")
            (kokoro (expand-file-name (format "audio/tts-kokoro/%d.mp3" id)
                                      decklet-directory)))
@@ -43,7 +43,7 @@ the user's Trash; the function is stubbed instead."
 (ert-deftest decklet-tts-kokoro-integration/delete-card-removes-record-and-audio ()
   "Deleting a real card drops its manifest record and trashes its audio."
   (decklet-test--with-temp-db
-    (let* ((id (plist-get (decklet--add-card "lucid") :card-id))
+    (let* ((id (plist-get (decklet-add-card "lucid") :card-id))
            (trash-dir (expand-file-name "trash" decklet-directory))
            (audio (decklet-tts-kokoro-audio-path id))
            (manifest (decklet-tts-kokoro--load-manifest)))
