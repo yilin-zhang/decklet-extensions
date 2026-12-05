@@ -10,10 +10,7 @@
 
 (cl-defstruct decklet-card-meta stability)
 
-(defface decklet-color-word '((t :foreground "red"))
-  "Test word color.")
-
-(defface decklet-review-word-face '((t :inherit decklet-color-word))
+(defface decklet-review-word-face '((t :foreground "red"))
   "Test review word face.")
 
 (defun decklet-get-card (_card-id)

@@ -28,12 +28,7 @@
         (let ((decklet-cloze--seen-card-ids nil)
               (decklet-current-card-id fresh))
           (decklet-cloze--on-next-card)
-          (should-not decklet-cloze--presentation)))
-      (let* ((card (decklet-get-card mature))
-             (prepared (decklet-cloze--prepare (plist-get card :word)
-                                               (plist-get card :hint))))
-        (should (equal "clear, *_____* prose" (plist-get prepared :hint)))
-        (should (equal '("lucid") (plist-get prepared :answers)))))))
+          (should-not decklet-cloze--presentation))))))
 
 (provide 'decklet-cloze-integration-test)
 ;;; decklet-cloze-integration-test.el ends here

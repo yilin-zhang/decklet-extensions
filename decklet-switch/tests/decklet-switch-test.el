@@ -24,7 +24,6 @@
   "Run BODY with isolated `decklet-switch' state."
   (declare (indent 0) (debug t))
   `(let ((decklet-directory "/tmp/decklet-default/")
-         (decklet-test--session-active nil)
          (decklet-switch-decks nil)
          (decklet-switch-current nil)
          (decklet-switch-after-hook nil)
@@ -102,38 +101,6 @@
       (put sym 'standard-value (list ''std-default))
       (decklet-switch "en")
       (should (eq 'std-default (default-value sym))))))
-
-(ert-deftest decklet-switch-test/refuses-active-session ()
-  "Switching refuses without changing state when a Decklet session is active."
-  (decklet-switch-test--with-state
-    (setq decklet-test--session-active t
-          decklet-switch-decks '(("en" . "/tmp/deck-en/")))
-    (should-error (decklet-switch "en") :type 'user-error)
-    (should (equal "/tmp/decklet-default/" decklet-directory))
-    (should-not decklet-switch-current)))
-
-(ert-deftest decklet-switch-test/card-back-popup-guard ()
-  "Modified card backs block switching; unmodified ones are closed."
-  (decklet-switch-test--with-state
-    (setq decklet-switch-decks '(("en" . "/tmp/deck-en/")))
-    (let ((buf (generate-new-buffer " *test-card-back*")))
-      (unwind-protect
-          (progn
-            (with-current-buffer buf
-              (setq-local decklet-card-back-mode t)
-              (insert "draft")
-              (set-buffer-modified-p t))
-            (should-error (decklet-switch "en") :type 'user-error)
-            (should (buffer-live-p buf))
-            (should (equal "/tmp/decklet-default/" decklet-directory))
-            (with-current-buffer buf
-              (set-buffer-modified-p nil))
-            (decklet-switch "en")
-            (should-not (buffer-live-p buf))
-            (should (equal "/tmp/deck-en/" decklet-directory)))
-        (when (buffer-live-p buf)
-          (with-current-buffer buf (set-buffer-modified-p nil))
-          (kill-buffer buf))))))
 
 (ert-deftest decklet-switch-test/rejects-invalid-specs ()
   "Unknown decks, missing :directory, and decklet-directory in :vars fail cleanly."

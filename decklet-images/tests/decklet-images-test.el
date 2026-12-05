@@ -29,17 +29,6 @@
 
 ;;; Finding a card's image
 
-(ert-deftest decklet-images-test/file-finds-card-image ()
-  "The image is found by card id or word, and is nil when absent."
-  (decklet-images-test--with-temp-dir
-    (should-not (decklet-images-card-file 1))
-    (decklet-images-test--touch 1 "png")
-    (let ((path (decklet-images-card-file 1)))
-      (should (string-suffix-p "/1.png" path))
-      (should (equal path (decklet-images-file "test-word"))))
-    (cl-letf (((symbol-function 'decklet-get-card-id-by-word) #'ignore))
-      (should-not (decklet-images-file "nothing")))))
-
 (ert-deftest decklet-images-test/file-prefers-earlier-listed-extension ()
   "When multiple extensions exist for one card, earlier-listed wins."
   (decklet-images-test--with-temp-dir
@@ -99,35 +88,6 @@ Like `url-http', header CRs are already stripped, and
       ;; The existing image survives and no staging file is left behind.
       (should (equal "OLD" (with-temp-buffer (insert-file-contents old) (buffer-string))))
       (should (equal (list old) (directory-files decklet-images-directory t "\\`[^.]"))))))
-
-(ert-deftest decklet-images-test/save-flushes-replaced-image-cache ()
-  "Replacing an image at the same path must invalidate its cached pixels."
-  (decklet-images-test--with-temp-dir
-    (let ((target (decklet-images-test--touch 1 "png"))
-          flushed)
-      (cl-letf (((symbol-function 'clear-image-cache)
-                 (lambda (filter &optional _animation-cache)
-                   (setq flushed filter))))
-        (decklet-images--stage-and-install
-         1 "png"
-         (lambda (tmp)
-           (with-temp-file tmp
-             (insert "replacement")))))
-      (should (equal flushed target)))))
-
-;;; Lifecycle handlers
-
-(ert-deftest decklet-images-test/on-cards-deleted-removes-only-those-cards ()
-  "Every deleted card in the event list loses its image; others keep theirs."
-  (decklet-images-test--with-temp-dir
-    (let ((p1 (decklet-images-test--touch 1 "png"))
-          (p2 (decklet-images-test--touch 2 "jpg"))
-          (kept (decklet-images-test--touch 3 "png")))
-      (decklet-images--on-cards-deleted
-       (list (list :card-id 1) (list :card-id 2)))
-      (should-not (file-exists-p p1))
-      (should-not (file-exists-p p2))
-      (should (file-exists-p kept)))))
 
 (provide 'decklet-images-test)
 

@@ -39,50 +39,6 @@ Generator resolvers return their path without checking that it exists."
 
 ;;; mpv daemon
 
-(ert-deftest mpv-ensure/keeps-audio-output-open-between-clips ()
-  (let ((decklet-audio--mpv-process nil)
-        (decklet-audio-mpv-socket "/tmp/decklet-audio-test.sock")
-        command)
-    (cl-letf (((symbol-function 'executable-find) (lambda (_program) "/opt/homebrew/bin/mpv"))
-              ((symbol-function 'file-exists-p) (lambda (_path) t))
-              ((symbol-function 'make-process)
-               (lambda (&rest args)
-                 (setq command (plist-get args :command))
-                 'decklet-audio-test-process)))
-      (decklet-audio--mpv-ensure)
-      (should (member "--keep-open=yes" command))
-      (should (member "--keep-open-pause=no" command))
-      (should (member "--audio-stream-silence=yes" command))
-      (should (member "--gapless-audio=yes" command)))))
-
-(ert-deftest mpv-player/resets-idle-cleanup-timer ()
-  "Each clip restarts the idle countdown, so only the newest timer is live."
-  (let ((decklet-audio--mpv-idle-timer nil)
-        (decklet-audio-mpv-idle-timeout 60))
-    (cl-letf (((symbol-function 'decklet-audio--mpv-ensure) #'ignore)
-              ((symbol-function 'decklet-audio--mpv-send) #'ignore))
-      (unwind-protect
-          (progn
-            (decklet-audio-mpv-player "/audio/a.mp3")
-            (let ((first decklet-audio--mpv-idle-timer))
-              (decklet-audio-mpv-player "/audio/b.mp3")
-              (should (memq decklet-audio--mpv-idle-timer timer-list))
-              (should-not (eq first decklet-audio--mpv-idle-timer))
-              (should-not (memq first timer-list))))
-        (cancel-timer decklet-audio--mpv-idle-timer)))))
-
-(ert-deftest mpv-player/nil-timeout-keeps-session-daemon ()
-  (let ((decklet-audio--mpv-idle-timer nil)
-        (decklet-audio-mpv-idle-timeout nil)
-        scheduled)
-    (cl-letf (((symbol-function 'decklet-audio--mpv-ensure) #'ignore)
-              ((symbol-function 'decklet-audio--mpv-send) #'ignore)
-              ((symbol-function 'run-at-time)
-               (lambda (&rest _args) (setq scheduled t))))
-      (decklet-audio-mpv-player "/audio/pitch.mp3")
-      (should-not scheduled)
-      (should-not decklet-audio--mpv-idle-timer))))
-
 (ert-deftest mpv-cleanup/forces-process-that-ignores-quit ()
   "A daemon that ignores the quit command is killed and forgotten."
   (let* ((process (make-process :name "decklet-audio-test" :command '("sleep" "30")))

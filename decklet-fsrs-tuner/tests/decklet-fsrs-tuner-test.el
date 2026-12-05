@@ -30,41 +30,27 @@
          (progn ,@body)
        (when (file-exists-p tmp) (delete-file tmp)))))
 
-(defconst decklet-fsrs-tuner-test--valid-json
-  "{\"parameters\":[0.21,1.29,2.31,8.29,6.41,0.83,3.01,0.001,1.87,0.16,0.79,1.48,0.06,0.26,1.64,0.60,1.87,0.54,0.09,0.06,0.15],\"metrics\":{\"effective_reviews\":500,\"cards\":120,\"voided\":0},\"log_file\":\"/x\",\"generated_at\":\"2026-04-09T21:00:00Z\"}")
-
 ;;; apply --------------------------------------------------------------------
 
-(ert-deftest apply/valid-file-installs-float-vector ()
-  "Valid output installs a 21-float vector into `decklet-fsrs-parameters'."
-  (decklet-fsrs-tuner-test--with-tmp-output out
-    (decklet-fsrs-tuner-test--write out decklet-fsrs-tuner-test--valid-json)
-    (let ((result (decklet-fsrs-tuner-apply)))
-      (should (equal result decklet-fsrs-parameters))
-      (should (= 21 (length decklet-fsrs-parameters)))
-      (should (cl-every #'floatp decklet-fsrs-parameters)))))
-
-(ert-deftest apply/bad-file-leaves-parameters-alone ()
-  "Output that would break scheduling is rejected and nothing changes."
+(ert-deftest apply/invalid-or-missing-file-leaves-parameters-alone ()
+  "Output that is missing or would break scheduling is rejected cleanly."
   (dolist (content
-           '(;; Too few weights, or none at all.
+           '(;; Missing output file.
+             :missing
+             ;; Too few weights, or none at all.
              "{\"parameters\":[1.0,2.0,3.0]}"
              "{\"metrics\":{}}"
-             ;; A weight outside the FSRS bounds.  The scheduler asserts
-             ;; the bounds when built, so it would break the first review.
+             ;; A weight outside the FSRS bounds would break the first review.
              "{\"parameters\":[0.21,1.29,2.31,8.29,6.41,0.83,3.01,0.001,1.87,0.16,0.79,1.48,0.06,0.26,1.64,0.60,1.87,0.54,0.09,0.06,99.0]}"
              ;; Not JSON.
              "{not json"))
     (decklet-fsrs-tuner-test--with-tmp-output out
-      (decklet-fsrs-tuner-test--write out content)
-      (should-not (decklet-fsrs-tuner-apply))
-      (should-not decklet-fsrs-parameters))))
-
-(ert-deftest apply/missing-output-returns-nil-and-leaves-state ()
-  (let ((decklet-fsrs-tuner-output-file "/nonexistent-decklet-fsrs-tuner-test.json")
-        (decklet-fsrs-parameters :unchanged))
-    (should-not (decklet-fsrs-tuner-apply))
-    (should (eq decklet-fsrs-parameters :unchanged))))
+      (let ((decklet-fsrs-parameters :unchanged))
+        (if (eq content :missing)
+            (delete-file out)
+          (decklet-fsrs-tuner-test--write out content))
+        (should-not (decklet-fsrs-tuner-apply))
+        (should (eq decklet-fsrs-parameters :unchanged))))))
 
 (provide 'decklet-fsrs-tuner-test)
 

@@ -11,35 +11,31 @@
 
 ;;; Kindle row → batch lines
 
-(ert-deftest decklet-import-test/kindle-rows-to-batch-lines-with-usage ()
-  "Each stem gets its usages as hints, in first-seen order, once each.
+(ert-deftest decklet-import-test/kindle-rows-to-batch-lines ()
+  "Each stem gets deduplicated highlighted usages when enabled, or words only.
 A lowercase word is highlighted in any case; any other word only in
 its own case.  A lookup without context adds no hint."
-  (let ((decklet-import-kindle-usage t))
-    (should
-     (equal (decklet-import-kindle--rows->batch-lines
-             '(("lucid" "lucid" "A lucid dream")
-               ("dirt" "dirt" "Dirt road")
-               ("lucid" "lucid" "Lucid writing")
-               ("lucid" "lucid" "A lucid dream")
-               ("iphone" "iPhone" "Iphone iPhone IPHONE")
-               ("bare" "bare" "")))
-            '("lucid"
-              "# A *lucid* dream"
-              "# *Lucid* writing"
-              "dirt"
-              "# *Dirt* road"
-              "iphone"
-              "# Iphone *iPhone* IPHONE"
-              "bare")))))
-
-(ert-deftest decklet-import-test/kindle-rows-to-batch-lines-without-usage ()
-  (let ((decklet-import-kindle-usage nil))
-    (should
-     (equal (decklet-import-kindle--rows->batch-lines
-             '(("lucid" "lucid" "A lucid dream")
-               ("dirt" "dirt" "soil")))
-            '("lucid" "dirt")))))
+  (let ((rows '(("lucid" "lucid" "A lucid dream")
+                ("dirt" "dirt" "Dirt road")
+                ("lucid" "lucid" "Lucid writing")
+                ("lucid" "lucid" "A lucid dream")
+                ("iphone" "iPhone" "Iphone iPhone IPHONE")
+                ("bare" "bare" ""))))
+    (let ((decklet-import-kindle-usage t))
+      (should
+       (equal (decklet-import-kindle--rows->batch-lines rows)
+              '("lucid"
+                "# A *lucid* dream"
+                "# *Lucid* writing"
+                "dirt"
+                "# *Dirt* road"
+                "iphone"
+                "# Iphone *iPhone* IPHONE"
+                "bare"))))
+    (let ((decklet-import-kindle-usage nil))
+      (should
+       (equal (decklet-import-kindle--rows->batch-lines rows)
+              '("lucid" "dirt" "iphone" "bare"))))))
 
 ;;; Kindle read-rows delimiter parsing
 

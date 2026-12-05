@@ -41,23 +41,53 @@ the user's Trash; the function is stubbed instead."
       (should (equal kokoro (decklet-audio-file id))))))
 
 (ert-deftest decklet-tts-kokoro-integration/delete-and-rename-trash-audio ()
-  "Deleting or renaming a real card trashes its Kokoro audio."
+  "Deleting or renaming a card trashes only that card's Kokoro audio."
   (decklet-test--with-temp-db
     (let* ((deleted (plist-get (decklet-add-card "lucid") :card-id))
            (renamed (plist-get (decklet-add-card "colour") :card-id))
+           (kept (plist-get (decklet-add-card "vivid") :card-id))
            (trash-dir (expand-file-name "trash" decklet-directory))
            (deleted-audio (decklet-tts-kokoro-audio-path deleted))
-           (renamed-audio (decklet-tts-kokoro-audio-path renamed)))
+           (renamed-audio (decklet-tts-kokoro-audio-path renamed))
+           (kept-audio (decklet-tts-kokoro-audio-path kept)))
       (make-directory (file-name-directory deleted-audio) t)
-      (with-temp-file deleted-audio (insert "mp3"))
-      (with-temp-file renamed-audio (insert "mp3"))
+      (dolist (path (list deleted-audio renamed-audio kept-audio))
+        (with-temp-file path (insert "mp3")))
       (decklet-tts-kokoro-integration-test--with-fake-trash trash-dir
         (decklet-delete-card deleted)
         (decklet-set-card-word renamed "color")
         (should-not (file-exists-p deleted-audio))
         (should-not (file-exists-p renamed-audio))
+        (should (file-exists-p kept-audio))
         (should (file-exists-p (expand-file-name (format "%d.mp3" deleted) trash-dir)))
         (should (file-exists-p (expand-file-name (format "%d.mp3" renamed) trash-dir)))))))
+
+(ert-deftest decklet-tts-kokoro-integration/sync-args-follow-core-paths ()
+  "Sync runs offline against core paths and passes --dry-run only when asked."
+  (decklet-test--with-temp-db
+    (let ((out-dir (expand-file-name "audio/tts-kokoro" decklet-directory))
+          (decklet-tts-kokoro-display-log nil)
+          calls)
+      (cl-letf (((symbol-function 'start-process)
+                 (lambda (name buffer _program &rest args)
+                   (push args calls)
+                   (let ((proc (make-process :name name :buffer buffer
+                                             :command '("true"))))
+                     (while (process-live-p proc)
+                       (accept-process-output proc 0.05))
+                     proc))))
+        (decklet-tts-kokoro-sync t)
+        (decklet-tts-kokoro-sync))
+      (pcase-let ((`(,real ,dry) calls))
+        (dolist (args (list dry real))
+          (should (member "--no-sync" args))
+          (should (member "--offline" args))
+          (should (equal (decklet-db-file) (cadr (member "--db" args))))
+          (should (equal (expand-file-name "manifest.json" out-dir)
+                         (cadr (member "--manifest" args))))
+          (should (equal out-dir (cadr (member "--out-dir" args)))))
+        (should (member "--dry-run" dry))
+        (should-not (member "--dry-run" real))))))
 
 (provide 'decklet-tts-kokoro-integration-test)
 ;;; decklet-tts-kokoro-integration-test.el ends here

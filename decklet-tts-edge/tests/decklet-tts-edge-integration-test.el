@@ -48,12 +48,13 @@ the user's Trash; the function is stubbed instead."
         (should (member out-dir gen))))))
 
 (ert-deftest decklet-tts-edge-integration/delete-and-rename-trash-audio ()
-  "Deleting or renaming a card moves its audio to the trash."
+  "Deleting or renaming a card trashes only that card's audio."
   (decklet-test--with-temp-db
     (let* ((trash-dir (expand-file-name "trash" decklet-directory))
            (deleted (plist-get (decklet-add-card "lucid") :card-id))
-           (renamed (plist-get (decklet-add-card "colour") :card-id)))
-      (dolist (id (list deleted renamed))
+           (renamed (plist-get (decklet-add-card "colour") :card-id))
+           (kept (plist-get (decklet-add-card "vivid") :card-id)))
+      (dolist (id (list deleted renamed kept))
         (let ((path (decklet-tts-edge-audio-path id)))
           (make-directory (file-name-directory path) t)
           (with-temp-file path (insert "mp3"))))
@@ -62,6 +63,7 @@ the user's Trash; the function is stubbed instead."
         (decklet-set-card-word renamed "color")
         (should-not (file-exists-p (decklet-tts-edge-audio-path deleted)))
         (should-not (file-exists-p (decklet-tts-edge-audio-path renamed)))
+        (should (file-exists-p (decklet-tts-edge-audio-path kept)))
         (should (equal (sort (list (format "%d.mp3" deleted)
                                    (format "%d.mp3" renamed))
                              #'string<)

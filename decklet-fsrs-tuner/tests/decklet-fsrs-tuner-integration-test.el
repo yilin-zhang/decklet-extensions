@@ -7,6 +7,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'ert)
 (require 'fsrs)
 (require 'decklet-test-helpers)
@@ -29,6 +30,7 @@
         (insert (json-encode `((parameters . ,(vconcat params))))))
       (let ((applied (decklet-fsrs-tuner-apply)))
         (should (= decklet-fsrs-tuner--parameter-count (length applied)))
+        (should (cl-every #'floatp applied))
         (should (equal applied decklet-fsrs-parameters))
         ;; The real scheduler is built from the installed vector.
         (should (equal applied
