@@ -33,7 +33,6 @@
 
 ;;; Code:
 
-(require 'seq)
 (require 'subr-x)
 (require 'decklet)
 
@@ -126,25 +125,13 @@ also contain:
         (push sym decklet-switch--applied-vars))
       (decklet-switch--set-var sym val))))
 
-(defun decklet-switch--card-back-buffers ()
-  "Return live buffers with `decklet-card-back-mode' enabled."
-  (seq-filter (lambda (buf)
-                (with-current-buffer buf
-                  (bound-and-true-p decklet-card-back-mode)))
-              (buffer-list)))
-
 (defun decklet-switch--check-ready ()
   "Signal a `user-error' unless Decklet is idle and safe to switch.
 Close any unmodified card back popups so they do not stay bound to
 the previous deck."
   (when (decklet-session-active-p)
     (user-error "Decklet session is active; run `decklet-disconnect' first"))
-  (let ((popups (decklet-switch--card-back-buffers)))
-    (when (seq-some #'buffer-modified-p popups)
-      (user-error
-       "Unsaved card back buffers exist; save or discard them first"))
-    (dolist (buf popups)
-      (kill-buffer buf))))
+  (decklet-card-back-release))
 
 (defun decklet-switch--read-name ()
   "Prompt for a deck name from `decklet-switch-decks'."
