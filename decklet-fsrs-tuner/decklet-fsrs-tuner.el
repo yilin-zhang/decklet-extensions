@@ -3,7 +3,7 @@
 ;; Author: Yilin Zhang
 ;; Version: 0.1.0
 ;; URL: https://github.com/yilin-zhang/decklet-extensions
-;; Package-Requires: ((emacs "30.1") (decklet "0.1.0"))
+;; Package-Requires: ((emacs "30.1") (decklet "0.1.0") (fsrs "6.0"))
 ;; Keywords: tools
 
 ;; This file is not part of GNU Emacs.
@@ -29,14 +29,13 @@
 
 (require 'cl-lib)
 (require 'fsrs)
-(require 'json)
 (require 'subr-x)
 
 (require 'decklet)
 
 (defgroup decklet-fsrs-tuner nil
   "Fine-tune Decklet FSRS parameters from the review log."
-  :group 'tools)
+  :group 'decklet)
 
 (defcustom decklet-fsrs-tuner-project-directory
   (file-name-directory
@@ -78,10 +77,13 @@ Set to nil to require an explicit `M-x decklet-fsrs-tuner-apply'."
 (defvar decklet-fsrs-tuner--run-buffer-name "*Decklet FSRS Tuner*"
   "Buffer used to capture tuner output.")
 
-(defconst decklet-fsrs-tuner--parameter-count 21
+(defconst decklet-fsrs-tuner--parameter-count (length fsrs-lower-bounds-parameters)
   "Number of floats in an FSRS-6 parameter vector.
 The tuner output is rejected unless the `parameters' array has
 exactly this length.")
+
+(defvar decklet-fsrs-tuner--applied-file nil
+  "Resolved path of the parameters file last applied by this package.")
 
 (defun decklet-fsrs-tuner--output-file ()
   "Return the resolved output parameters JSON path."
@@ -111,24 +113,26 @@ A missing FILE returns nil quietly.  A malformed file, a wrong
 number of weights or a weight out of bounds is reported, and
 nil is returned."
   (condition-case err
-      (let* ((json-object-type 'alist)
-             (json-array-type 'vector)
-             (data (with-temp-buffer
+      (let* ((data (with-temp-buffer
                      (insert-file-contents file)
-                     (json-read)))
-             (params (alist-get 'parameters data)))
-        (if (not (and (vectorp params)
-                      (= decklet-fsrs-tuner--parameter-count (length params))))
-            (progn
-              (message "Decklet FSRS tuner: %s does not hold %d parameters"
-                       file decklet-fsrs-tuner--parameter-count)
-              nil)
-          (pcase (decklet-fsrs-tuner--out-of-bounds params)
-            (`(,index ,value ,lower ,upper)
-             (message "Decklet FSRS tuner: parameter %d in %s is %S, outside [%s, %s]"
-                      index file value lower upper)
-             nil)
-            (_ (cl-map 'vector #'float params)))))
+                     (json-parse-buffer :object-type 'alist
+                                        :array-type 'array)))
+             (params (alist-get 'parameters data))
+             (oob (and (vectorp params)
+                       (= decklet-fsrs-tuner--parameter-count (length params))
+                       (decklet-fsrs-tuner--out-of-bounds params))))
+        (cond
+         ((not (and (vectorp params)
+                    (= decklet-fsrs-tuner--parameter-count (length params))))
+          (message "Decklet FSRS tuner: %s does not hold %d parameters"
+                   file decklet-fsrs-tuner--parameter-count)
+          nil)
+         (oob
+          (pcase-let ((`(,index ,value ,lower ,upper) oob))
+            (message "Decklet FSRS tuner: parameter %d in %s is %S, outside [%s, %s]"
+                     index file value lower upper))
+          nil)
+         (t (cl-map 'vector #'float params))))
     (file-missing nil)
     (error
      (message "Decklet FSRS tuner: failed to parse %s: %s"
@@ -146,13 +150,23 @@ available or it could not be parsed."
     (if (null params)
         (when (called-interactively-p 'any)
           (message "Decklet FSRS tuner: no usable parameters at %s" file))
-      ;; `setopt' invokes `:set' (dropping the cached scheduler) without
-      ;; marking the option as saved.
-      (setopt decklet-fsrs-parameters params)
+      (setq decklet-fsrs-parameters params
+            decklet-fsrs-tuner--applied-file file)
       (when (called-interactively-p 'any)
         (message "Decklet FSRS tuner: applied %d parameters from %s"
                  (length params) file))
       params)))
+
+(defun decklet-fsrs-tuner--sync-for-deck ()
+  "Keep `decklet-fsrs-parameters' aligned with the active deck's output file."
+  (when decklet-fsrs-tuner-auto-apply
+    (let ((file (decklet-fsrs-tuner--output-file)))
+      (unless (equal file decklet-fsrs-tuner--applied-file)
+        (cond
+         ((decklet-fsrs-tuner-apply) nil)
+         (decklet-fsrs-tuner--applied-file
+          (setq decklet-fsrs-parameters nil
+                decklet-fsrs-tuner--applied-file nil)))))))
 
 ;;;###autoload
 (defun decklet-fsrs-tuner-run ()
@@ -191,11 +205,11 @@ On success, offer to apply the new parameters immediately."
                (display-buffer (process-buffer proc)))))))
       (message "Decklet FSRS tuner started..."))))
 
-;; Auto-apply cached parameters on load.  A missing or bad parameters
-;; file only shows a message, so the module still loads.
+;; Auto-apply cached parameters on load and when switching decks.
+;; A missing or bad file only shows a message, so loading still works.
 
-(when decklet-fsrs-tuner-auto-apply
-  (decklet-fsrs-tuner-apply))
+(add-hook 'decklet-db-pre-connect-hook #'decklet-fsrs-tuner--sync-for-deck)
+(decklet-fsrs-tuner--sync-for-deck)
 
 (provide 'decklet-fsrs-tuner)
 

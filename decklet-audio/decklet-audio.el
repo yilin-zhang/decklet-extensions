@@ -32,14 +32,12 @@
 
 ;;; Code:
 
-(require 'json)
 (require 'seq)
-(require 'subr-x)
 (require 'decklet)
 
 (defgroup decklet-audio nil
   "Audio playback for Decklet."
-  :group 'multimedia)
+  :group 'decklet)
 
 (defcustom decklet-audio-resolver-functions nil
   "Functions that find the audio file for a card.
@@ -74,20 +72,21 @@ daemon alive until the Decklet session ends."
 Resolvers are tried in `decklet-audio-resolver-functions' order."
   (let ((word (decklet-with-db
                 (decklet-get-card-word card-id))))
-    (catch 'found
-      (dolist (resolver decklet-audio-resolver-functions)
-        (condition-case err
-            (when-let* ((path (funcall resolver card-id word))
-                        (expanded (expand-file-name path))
-                        ((file-exists-p expanded)))
-              (throw 'found expanded))
-          (error
-           (display-warning
-            'decklet-audio
-            (format "Audio resolver %S failed: %s"
-                    resolver (error-message-string err))
-            :warning))))
-      nil)))
+    (seq-some
+     (lambda (resolver)
+       (condition-case err
+           (when-let* ((path (funcall resolver card-id word))
+                       (expanded (expand-file-name path))
+                       ((file-exists-p expanded)))
+             expanded)
+         (error
+          (display-warning
+           'decklet-audio
+           (format "Audio resolver %S failed: %s"
+                   resolver (error-message-string err))
+           :warning)
+          nil)))
+     decklet-audio-resolver-functions)))
 
 ;;; mpv daemon
 
@@ -99,7 +98,7 @@ Resolvers are tried in `decklet-audio-resolver-functions' order."
 
 (defun decklet-audio--mpv-send (command)
   "Send COMMAND to mpv's IPC socket as one JSON line.
-COMMAND looks like `((command . (CMD ARG ...)))'.  Signal an error
+COMMAND is a plist like `(:command [CMD ARG ...])'.  Signal an error
 when the socket is unreachable."
   (let ((proc (make-network-process
                :name "decklet-audio-mpv-cmd"
@@ -107,7 +106,7 @@ when the socket is unreachable."
                :service decklet-audio-mpv-socket
                :noquery t)))
     (unwind-protect
-        (process-send-string proc (concat (json-encode command) "\n"))
+        (process-send-string proc (concat (json-serialize command) "\n"))
       (delete-process proc))))
 
 (defun decklet-audio--mpv-ensure ()
@@ -150,7 +149,7 @@ when the socket is unreachable."
 Each call restarts the idle timer."
   (decklet-audio--mpv-ensure)
   (decklet-audio--mpv-send
-   `((command . ("loadfile" ,(expand-file-name path) "replace"))))
+   `(:command ["loadfile" ,(expand-file-name path) "replace"]))
   (when (timerp decklet-audio--mpv-idle-timer)
     (cancel-timer decklet-audio--mpv-idle-timer))
   (setq decklet-audio--mpv-idle-timer
@@ -166,7 +165,7 @@ Each call restarts the idle timer."
   (when (and decklet-audio--mpv-process
              (process-live-p decklet-audio--mpv-process))
     ;; Ask mpv to quit so it closes the audio device cleanly.
-    (ignore-errors (decklet-audio--mpv-send '((command . ("quit")))))
+    (ignore-errors (decklet-audio--mpv-send '(:command ["quit"])))
     (accept-process-output decklet-audio--mpv-process 0.1)
     (when (process-live-p decklet-audio--mpv-process)
       (delete-process decklet-audio--mpv-process)))
@@ -215,7 +214,7 @@ The word comes from `decklet-prompt-word'."
                          (decklet-audio-file card-id)))))
     (if audio-file
         (progn
-          (message "Playing audio for \"%s\"..." word)
+          (message "Playing audio for \"%s\"" word)
           (decklet-audio-play-file audio-file))
       (message "No audio for \"%s\"" word))))
 

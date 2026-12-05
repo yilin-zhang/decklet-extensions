@@ -157,6 +157,8 @@ after the replacement succeeds."
           (dolist (other-ext decklet-images-extensions)
             (unless (equal other-ext ext)
               (delete-file (decklet-images--target-path card-id other-ext))))
+          (decklet-fire-one-card-event 'decklet-cards-field-updated-functions
+                                       :card-id card-id :field 'image)
           target)
       (when tmp
         (delete-file tmp)))))
@@ -230,8 +232,6 @@ An empty URL offers to delete the existing image."
        (decklet-images--extension (car (url-path-and-query
                                         (url-generic-parse-url url))))
        (lambda (tmp) (decklet-images--download url tmp)))
-      (decklet-fire-one-card-event 'decklet-cards-field-updated-functions
-                                   :card-id card-id :field 'image)
       (message "Downloaded image for \"%s\"" word)))))
 
 ;;;###autoload
@@ -245,24 +245,24 @@ An empty FILE offers to delete the existing image."
                     (format "Image file for \"%s\" (empty to delete): " word)
                     nil "" nil)))
          (card-id (decklet-images--require-card word)))
-    (cond
-     ((string-empty-p file)
-      (decklet-images--maybe-delete card-id word))
-     ((not (file-readable-p file))
-      (user-error "Cannot read image file: %s" file))
-     (t
+    (if (string-empty-p file)
+        (decklet-images--maybe-delete card-id word)
       (decklet-images--stage-and-install
        card-id (decklet-images--extension file)
        (lambda (tmp) (copy-file file tmp t)))
-      (decklet-fire-one-card-event 'decklet-cards-field-updated-functions
-                                   :card-id card-id :field 'image)
-      (message "Saved image for \"%s\"" word)))))
+      (message "Saved image for \"%s\"" word))))
 
 ;; Popup display
 
+(defun decklet-images-quit ()
+  "Close the Decklet image popup and kill its buffer."
+  (interactive nil decklet-images-view-mode)
+  (quit-window t))
+
 (defvar-keymap decklet-images-view-mode-map
   :doc "Keymap for `decklet-images-view-mode'."
-  "q" #'kill-buffer-and-window)
+  :parent special-mode-map
+  "q" #'decklet-images-quit)
 
 (defvar-local decklet-images--current-path nil
   "Absolute path of the image displayed in this view buffer.")
@@ -279,29 +279,29 @@ A resize to the same size skips the re-render.")
   (buffer-disable-undo)
   (setq-local cursor-type nil))
 
-(defun decklet-images--render-centered (buffer)
-  "Render `decklet-images--current-path' centered in BUFFER's window.
+(defun decklet-images--render-centered (buffer &optional window)
+  "Render `decklet-images--current-path' centered in BUFFER's WINDOW.
 The image is scaled to fit inside `decklet-images-popup-padding'
 characters of margin.  Do nothing when BUFFER is not shown."
-  (when-let* ((window (get-buffer-window buffer)))
+  (when-let* ((window (or window (get-buffer-window buffer))))
     (with-current-buffer buffer
-      (let* ((win-w-px (window-pixel-width window))
-             (win-h-px (window-text-height window t))
-             (pad-px-w (* decklet-images-popup-padding (frame-char-width)))
-             (pad-px-h (* decklet-images-popup-padding (default-line-height)))
-             (max-w (max 1 (- win-w-px (* 2 pad-px-w))))
-             (max-h (max 1 (- win-h-px (* 2 pad-px-h))))
-             (image (create-image decklet-images--current-path nil nil
-                                  :max-width max-w
-                                  :max-height max-h))
-             (image-pixels (image-size image t))
-             (image-width (car image-pixels))
-             (image-height (cdr image-pixels))
-             (image-lines (max 1 (ceiling image-height (default-line-height))))
-             (window-lines (window-text-height window))
-             (left-pad (max 0 (/ (- win-w-px image-width) 2)))
-             (top-pad (max 0 (/ (- window-lines image-lines) 2)))
-             (inhibit-read-only t))
+      (pcase-let* ((win-w-px (window-pixel-width window))
+                   (win-h-px (window-text-height window t))
+                   (pad-px-w (* decklet-images-popup-padding (frame-char-width)))
+                   (pad-px-h (* decklet-images-popup-padding
+                                (default-line-height)))
+                   (max-w (max 1 (- win-w-px (* 2 pad-px-w))))
+                   (max-h (max 1 (- win-h-px (* 2 pad-px-h))))
+                   (image (create-image decklet-images--current-path nil nil
+                                        :max-width max-w
+                                        :max-height max-h))
+                   (`(,image-width . ,image-height) (image-size image t))
+                   (image-lines (max 1 (ceiling image-height
+                                                (default-line-height))))
+                   (window-lines (window-text-height window))
+                   (left-pad (max 0 (/ (- win-w-px image-width) 2)))
+                   (top-pad (max 0 (/ (- window-lines image-lines) 2)))
+                   (inhibit-read-only t))
         (erase-buffer)
         (dotimes (_ top-pad)
           (insert "\n"))
@@ -317,7 +317,7 @@ Installed buffer-locally on `decklet-images-view-mode' buffers."
     (let ((dims (cons (window-pixel-width window)
                       (window-text-height window t))))
       (unless (equal dims decklet-images--last-window-pixels)
-        (decklet-images--render-centered (current-buffer))))))
+        (decklet-images--render-centered (current-buffer) window)))))
 
 ;;;###autoload
 (defun decklet-images-show (&optional word)
@@ -327,23 +327,28 @@ In a non-graphic frame, or when WORD has no image, report it with
 `message'."
   (interactive)
   (let* ((word (or word (decklet-prompt-word "Show image for word: ")))
-         (card-id (decklet-images--require-card word)))
-    (if (not (display-graphic-p))
-        (message "Decklet-images popup requires a graphical frame")
-      (let ((path (decklet-images-card-file card-id)))
-        (if (not path)
-            (message "No image for \"%s\"" word)
-          (let ((buffer (get-buffer-create
-                         (format "*Decklet Image: %s*" word))))
-            (with-current-buffer buffer
-              (decklet-images-view-mode)
-              (setq decklet-images--current-path path
-                    decklet-images--card-id card-id)
-              (add-hook 'window-configuration-change-hook
-                        #'decklet-images--on-window-configuration-change
-                        nil t))
-            (pop-to-buffer buffer '(display-buffer-pop-up-window))
-            (decklet-images--render-centered buffer)))))))
+         (card-id (decklet-images--require-card word))
+         (path (and (display-graphic-p) (decklet-images-card-file card-id))))
+    (cond
+     ((not (display-graphic-p))
+      (message "Decklet-images popup requires a graphical frame"))
+     ((not path)
+      (message "No image for \"%s\"" word))
+     (t
+      (let ((buffer (get-buffer-create
+                     (format "*Decklet Image: %s*" word))))
+        (with-current-buffer buffer
+          (decklet-images-view-mode)
+          (setq decklet-images--current-path path
+                decklet-images--card-id card-id)
+          (setq-local revert-buffer-function
+                      (lambda (_ignore-auto _noconfirm)
+                        (decklet-images--render-centered (current-buffer))))
+          (add-hook 'window-configuration-change-hook
+                    #'decklet-images--on-window-configuration-change
+                    nil t))
+        (let ((window (pop-to-buffer buffer '(display-buffer-pop-up-window))))
+          (decklet-images--render-centered buffer window)))))))
 
 ;; Review UI indicator
 
@@ -411,8 +416,7 @@ Append it at the end when \"Back\" is absent.  No-op if already present."
 (defun decklet-images--on-cards-deleted (events)
   "Remove image files for each deleted card in EVENTS."
   (dolist (event events)
-    (let ((card-id (plist-get event :card-id)))
-      (decklet-images--delete card-id))))
+    (decklet-images--delete (plist-get event :card-id))))
 
 ;; Minor mode
 
@@ -425,15 +429,11 @@ Append it at the end when \"Back\" is absent.  No-op if already present."
 ;;;###autoload
 (define-minor-mode decklet-images-mode
   "Bind keys to show, set and delete the current card's image.
-Enable it from `decklet-review-mode-hook' and
-`decklet-edit-mode-hook'.  The delete hook and the indicators are
-set up when the package loads, whether or not the mode is on."
+Enable it from `decklet-review-mode-hook' and `decklet-edit-mode-hook'."
   :keymap decklet-images-mode-map)
 
-;; Registration
-;;
-;; These lists are global, so they are changed once at load time.  A
-;; deleted card loses its image even when no buffer has the mode on.
+;; Registered at load time so deleting a card removes its image even
+;; when `decklet-images-mode' is off.
 
 (add-hook 'decklet-cards-deleted-functions #'decklet-images--on-cards-deleted)
 (decklet-images--register-edit-column)

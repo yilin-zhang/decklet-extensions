@@ -85,9 +85,9 @@ function run(argv) {
     return r;
   }));
 }"
-  "JavaScript for Automation that reports iCloud state as JSON.
-Takes file paths as arguments and prints one object per path.  It
-starts the download of any ubiquitous file that is not current.")
+  "JavaScript for Automation that reports iCloud state as a JSON array.
+Takes file paths as arguments and prints one object per path in the
+array.  Starts the download of any ubiquitous file that is not current.")
 
 (defun decklet-icloud--query (files)
   "Return the iCloud state of FILES as a list of hash tables.
@@ -110,48 +110,47 @@ status script fails."
   "Return the directory holding the Decklet database."
   (file-name-directory (decklet-db-file)))
 
-(defun decklet-icloud--in-icloud-p ()
-  "Return non-nil when the profile directory lives in iCloud Drive."
-  (and (eq system-type 'darwin)
-       (let ((dir (decklet-icloud--profile-directory)))
-         (and (file-directory-p dir)
-              (gethash "ubiquitous"
-                       (car (decklet-icloud--query
-                             (list (directory-file-name
-                                    (file-truename dir))))))))))
-
-(defun decklet-icloud--sync-problems ()
-  "Return a list of strings describing why the profile is out of sync."
-  (let (problems present)
-    (dolist (file (list (decklet-db-file)
-                        (decklet-review-log-file)))
-      (cond
-       ((file-exists-p file) (push file present))
-       ;; iCloud replaces an evicted file with a hidden placeholder.
-       ((file-exists-p (expand-file-name
-                        (concat "." (file-name-nondirectory file) ".icloud")
-                        (file-name-directory file)))
-        (push (format "%s is not downloaded" (file-name-nondirectory file))
-              problems)
-        ;; Querying the real path starts the download.
-        (push file present))))
-    (dolist (state (and present
-                        (decklet-icloud--query
-                         (mapcar #'file-truename (nreverse present)))))
-      (let ((name (file-name-nondirectory (gethash "path" state))))
-        (when (gethash "ubiquitous" state)
+(defun decklet-icloud--inspect ()
+  "Inspect the profile directory and files in one status query.
+Return (IN-ICLOUD . PROBLEMS), where IN-ICLOUD is non-nil when the
+profile directory lives in iCloud Drive and PROBLEMS is a list of
+strings describing why the profile is out of sync."
+  (let ((dir (decklet-icloud--profile-directory)))
+    (if (not (and (eq system-type 'darwin) (file-directory-p dir)))
+        (cons nil nil)
+      (let (problems to-query)
+        (dolist (file (list (decklet-db-file)
+                            (decklet-review-log-file)))
           (cond
-           ((gethash "conflicts" state)
-            (push (format "%s has unresolved conflicts" name) problems))
-           ((gethash "error" state)
-            (push (format "%s failed to download: %s"
-                          name (gethash "error" state))
-                  problems))
-           ((gethash "downloading" state)
-            (push (format "%s is downloading" name) problems))
-           ((not (gethash "current" state))
-            (push (format "%s is not up to date" name) problems))))))
-    (nreverse problems)))
+           ((file-exists-p file) (push file to-query))
+           ;; iCloud replaces an evicted file with a hidden placeholder.
+           ((file-exists-p (expand-file-name
+                            (concat "." (file-name-nondirectory file) ".icloud")
+                            (file-name-directory file)))
+            (push (format "%s is not downloaded" (file-name-nondirectory file))
+                  problems)
+            ;; Querying the real path starts the download.
+            (push file to-query))))
+        (let* ((paths (cons (directory-file-name (file-truename dir))
+                            (mapcar #'file-truename (nreverse to-query))))
+               (states (decklet-icloud--query paths)))
+          (if (not (gethash "ubiquitous" (car states)))
+              (cons nil nil)
+            (dolist (state (cdr states))
+              (let ((name (file-name-nondirectory (gethash "path" state))))
+                (when (gethash "ubiquitous" state)
+                  (cond
+                   ((gethash "conflicts" state)
+                    (push (format "%s has unresolved conflicts" name) problems))
+                   ((gethash "error" state)
+                    (push (format "%s failed to download: %s"
+                                  name (gethash "error" state))
+                          problems))
+                   ((gethash "downloading" state)
+                    (push (format "%s is downloading" name) problems))
+                   ((not (gethash "current" state))
+                    (push (format "%s is not up to date" name) problems))))))
+            (cons t (nreverse problems))))))))
 
 ;; Session lock
 
@@ -161,14 +160,14 @@ status script fails."
 (defvar decklet-icloud--override nil
   "Non-nil means the next connection skips the checks.")
 
-(defvar decklet-icloud--host nil
+(defvar decklet-icloud--cached-host nil
   "Cached default host name, see `decklet-icloud-host-name'.")
 
 (defun decklet-icloud--host ()
   "Return the name identifying this machine in the session lock."
   (or decklet-icloud-host-name
-      decklet-icloud--host
-      (setq decklet-icloud--host
+      decklet-icloud--cached-host
+      (setq decklet-icloud--cached-host
             (or (and (eq system-type 'darwin)
                      (ignore-errors
                        (car (process-lines "scutil" "--get" "LocalHostName"))))
@@ -212,22 +211,23 @@ An unreadable lock reads as held by an unknown host."
 
 (defun decklet-icloud--check ()
   "Refuse the Decklet connection while the profile is out of sync.
-Installed on `decklet-db-pre-connect-hook' by `decklet-icloud-mode'."
-  (when (decklet-icloud--in-icloud-p)
-    (if decklet-icloud--override
-        (setq decklet-icloud--override nil)
-      (let ((problems (decklet-icloud--sync-problems))
-            (lock (decklet-icloud--read-lock (decklet-icloud--lock-path))))
-        (when (and lock (not (equal (plist-get lock :host) (decklet-icloud--host))))
-          (push (format "Decklet is open on %s since %s"
-                        (plist-get lock :host)
-                        (or (plist-get lock :time) "an unknown time"))
-                problems))
-        (when problems
-          (user-error "Decklet iCloud: %s (M-x decklet-icloud-override \
+On success, write this machine's lock.  Installed on
+`decklet-db-pre-connect-hook' by `decklet-icloud-mode'."
+  (pcase-let ((`(,in-icloud . ,problems) (decklet-icloud--inspect)))
+    (when in-icloud
+      (if decklet-icloud--override
+          (setq decklet-icloud--override nil)
+        (let ((lock (decklet-icloud--read-lock (decklet-icloud--lock-path))))
+          (when (and lock (not (equal (plist-get lock :host) (decklet-icloud--host))))
+            (push (format "Decklet is open on %s since %s"
+                          (plist-get lock :host)
+                          (or (plist-get lock :time) "an unknown time"))
+                  problems))
+          (when problems
+            (user-error "Decklet iCloud: %s (M-x decklet-icloud-override \
 to open anyway)"
-                      (string-join problems "; ")))))
-    (decklet-icloud--acquire-lock)))
+                        (string-join problems "; ")))))
+      (decklet-icloud--acquire-lock))))
 
 ;;;###autoload
 (defun decklet-icloud-override ()
@@ -242,16 +242,16 @@ when working offline.  The next connection takes over the lock."
 (defun decklet-icloud-status ()
   "Report whether the Decklet profile is in sync with iCloud."
   (interactive)
-  (if (not (decklet-icloud--in-icloud-p))
-      (message "Decklet iCloud: profile is not in iCloud Drive")
-    (let ((problems (decklet-icloud--sync-problems))
-          (lock (decklet-icloud--read-lock (decklet-icloud--lock-path))))
-      (message "Decklet iCloud: %s; lock: %s"
-               (if problems (string-join problems "; ") "in sync")
-               (if lock
-                   (format "%s since %s" (plist-get lock :host)
-                           (or (plist-get lock :time) "an unknown time"))
-                 "none")))))
+  (pcase-let ((`(,in-icloud . ,problems) (decklet-icloud--inspect)))
+    (if (not in-icloud)
+        (message "Decklet iCloud: profile is not in iCloud Drive")
+      (let ((lock (decklet-icloud--read-lock (decklet-icloud--lock-path))))
+        (message "Decklet iCloud: %s; lock: %s"
+                 (if problems (string-join problems "; ") "in sync")
+                 (if lock
+                     (format "%s since %s" (plist-get lock :host)
+                             (or (plist-get lock :time) "an unknown time"))
+                   "none"))))))
 
 ;;;###autoload
 (define-minor-mode decklet-icloud-mode

@@ -20,16 +20,9 @@
 
 ;;; Commentary:
 
-;; Lets you keep more than one Decklet deck (for example, one per
-;; language) and switch between them inside a running Emacs.
-;;
-;; Configure `decklet-switch-decks' with deck names, directories, and
-;; optional per-deck variable overrides or `:on-switch' callbacks, then
-;; run `M-x decklet-switch'.  Switching refuses while a Decklet
-;; session is active or any card back buffer has unsaved edits, closes
-;; unmodified card back popups, restores any variables overridden by
-;; the previous deck, updates `decklet-directory', applies the new
-;; deck's overrides, and runs `decklet-switch-after-hook'.
+;; Keep more than one Decklet deck (for example, one per language) and
+;; switch between them inside a running Emacs.  Configure
+;; `decklet-switch-decks' and run `M-x decklet-switch'.
 
 ;;; Code:
 
@@ -74,11 +67,8 @@ also contain:
 (defconst decklet-switch--unbound (make-symbol "decklet-switch-unbound")
   "Sentinel marking a variable that was unbound before a deck override.")
 
-(defvar decklet-switch--base-values (make-hash-table :test #'eq)
-  "Map from overridden variable symbols to their pre-override defaults.")
-
 (defvar decklet-switch--applied-vars nil
-  "List of variable symbols currently overridden by the active deck.")
+  "Alist of (SYMBOL . BASE-VALUE) for variables overridden by the active deck.")
 
 (defun decklet-switch--parse-spec (name spec)
   "Return (DIRECTORY VARS ON-SWITCH) for deck NAME's SPEC."
@@ -89,8 +79,7 @@ also contain:
     (unless (and (stringp dir) (not (string-empty-p dir)))
       (user-error "Deck %S is missing a valid :directory" name))
     (when (assq 'decklet-directory vars)
-      (user-error "Deck %S: use :directory instead of :vars for `decklet-directory'"
-                  name))
+      (user-error "Deck %S: set `decklet-directory' with :directory" name))
     (list dir vars on-switch)))
 
 (defun decklet-switch--set-var (symbol value)
@@ -99,39 +88,24 @@ also contain:
 
 (defun decklet-switch--restore-vars ()
   "Restore every variable overridden by the previous deck."
-  (dolist (sym decklet-switch--applied-vars)
-    (let ((base (gethash sym decklet-switch--base-values decklet-switch--unbound)))
-      (remhash sym decklet-switch--base-values)
-      (if (eq base decklet-switch--unbound)
-          ;; If a defcustom loaded while the override was active, reset to
-          ;; its standard value rather than leaving a loaded option void.
-          (if-let* ((std (get sym 'standard-value)))
-              (decklet-switch--set-var sym (eval (car std) t))
-            (makunbound sym))
-        (decklet-switch--set-var sym base))))
+  (pcase-dolist (`(,sym . ,base) decklet-switch--applied-vars)
+    (if (eq base decklet-switch--unbound)
+        ;; Reset a defcustom loaded while overridden to its standard value.
+        (if-let* ((std (get sym 'standard-value)))
+            (decklet-switch--set-var sym (eval (car std) t))
+          (makunbound sym))
+      (decklet-switch--set-var sym base)))
   (setq decklet-switch--applied-vars nil))
 
 (defun decklet-switch--apply-vars (vars)
   "Apply VARS alist, snapshotting each symbol's baseline before changing it."
-  (dolist (entry vars)
-    (let ((sym (car entry))
-          (val (cdr entry)))
-      (unless (memq sym decklet-switch--applied-vars)
-        (puthash sym
-                 (if (default-boundp sym)
-                     (default-value sym)
-                   decklet-switch--unbound)
-                 decklet-switch--base-values)
-        (push sym decklet-switch--applied-vars))
-      (decklet-switch--set-var sym val))))
-
-(defun decklet-switch--check-ready ()
-  "Signal a `user-error' unless Decklet is idle and safe to switch.
-Close any unmodified card back popups so they do not stay bound to
-the previous deck."
-  (when (decklet-session-active-p)
-    (user-error "Decklet session is active; run `decklet-disconnect' first"))
-  (decklet-card-back-release))
+  (pcase-dolist (`(,sym . ,val) vars)
+    (unless (assq sym decklet-switch--applied-vars)
+      (push (cons sym (if (default-boundp sym)
+                          (default-value sym)
+                        decklet-switch--unbound))
+            decklet-switch--applied-vars))
+    (decklet-switch--set-var sym val)))
 
 (defun decklet-switch--read-name ()
   "Prompt for a deck name from `decklet-switch-decks'."
@@ -155,7 +129,9 @@ update `decklet-directory', apply the new deck's `:vars', call its
       (user-error "Unknown Decklet deck: %S" name))
     (pcase-let ((`(,dir ,vars ,on-switch)
                  (decklet-switch--parse-spec name (cdr entry))))
-      (decklet-switch--check-ready)
+      (when (decklet-session-active-p)
+        (user-error "Decklet session is active; run `decklet-disconnect' first"))
+      (decklet-card-back-release)
       (let ((resolved-dir (file-name-as-directory (expand-file-name dir))))
         (decklet-switch--restore-vars)
         (setq decklet-directory resolved-dir)

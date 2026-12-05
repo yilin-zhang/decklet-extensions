@@ -22,7 +22,6 @@
            (saved-retention decklet-desired-retention)
            (decklet-switch-current nil)
            (decklet-switch-after-hook nil)
-           (decklet-switch--base-values (make-hash-table :test #'eq))
            (decklet-switch--applied-vars nil)
            (decklet-switch-decks
             `(("en" . ,dir-en)
@@ -62,7 +61,6 @@
            (dir-b (expand-file-name "b/" root))
            (decklet-switch-current nil)
            (decklet-switch-after-hook nil)
-           (decklet-switch--base-values (make-hash-table :test #'eq))
            (decklet-switch--applied-vars nil)
            (decklet-switch-decks `(("a" . ,dir-a) ("b" . ,dir-b))))
       (unwind-protect

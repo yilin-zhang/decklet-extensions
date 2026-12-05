@@ -67,9 +67,7 @@ cloze.  The hint must still match `decklet-cloze-marker-regexp'."
   :group 'decklet-cloze)
 
 (defun decklet-cloze--normalize-for-match (text)
-  "Normalize TEXT for cloze matching.
-Normalize compatibility forms, decomposable Latin diacritics, and
-dash variants.  Superscript and subscript numeric labels are discarded."
+  "Normalize TEXT for `decklet-cloze-default-compare'."
   (let ((normalized
          (ucs-normalize-NFKD-string
           ;; Drop superscript and subscript numbers.
@@ -86,7 +84,7 @@ dash variants.  Superscript and subscript numeric labels are discarded."
                (get-char-code-property character 'general-category)))
           (cond
            ((memq category '(Mn Mc Me)) "")
-           ((or (eq category 'Pd) (= character #x2212)) "-")
+           ((or (eq category 'Pd) (= character ?\N{MINUS SIGN})) "-")
            (t (char-to-string character)))))
       normalized ""))))
 
@@ -104,11 +102,10 @@ with a space or omit the hyphen entirely."
                              (string-replace "-" "" answer))
                      (list answer))))
     (cl-some (lambda (variant)
-               (or (string-equal-ignore-case input variant)
-                   (let ((case-fold-search t))
-                     (string-match-p
-                      (concat "\\`\\(?:" (char-fold-to-regexp variant) "\\)\\'")
-                      input))))
+               (let ((case-fold-search t))
+                 (string-match-p
+                  (concat "\\`\\(?:" (char-fold-to-regexp variant) "\\)\\'")
+                  input)))
              variants)))
 
 (defcustom decklet-cloze-compare-function #'decklet-cloze-default-compare
@@ -193,7 +190,7 @@ slashes, is left alone even when it happens to spell the word."
 Active cloze review displays its hint immediately, ignoring hint delay."
   (if decklet-cloze--presentation
       (let ((hint (plist-get decklet-cloze--presentation :hint)))
-        (unless (string-empty-p (string-trim hint))
+        (unless (string-empty-p hint)
           (decklet-fill-text hint decklet-review-fill-column)))
     (decklet-review-component-hint)))
 
@@ -293,7 +290,7 @@ on a process, and would ask before the card is on screen."
 ;;;###autoload
 (defun decklet-cloze-retry ()
   "Force or re-arm cloze for the current review card."
-  (interactive)
+  (interactive nil decklet-review-mode)
   (let* ((card-id (or decklet-current-card-id
                       (user-error "No current review card")))
          (card (decklet-get-card card-id)))
@@ -314,9 +311,10 @@ Entries that are lists of components are searched too."
     (when (memq from (flatten-tree components))
       (set (make-local-variable variable)
            (mapcar (lambda (entry)
-                     (if (consp entry)
-                         (cl-substitute to from entry)
-                       (if (eq entry from) to entry)))
+                     (cond
+                      ((consp entry) (cl-substitute to from entry))
+                      ((eq entry from) to)
+                      (t entry)))
                    components)))))
 
 ;;;###autoload

@@ -28,7 +28,6 @@
          (decklet-switch-decks nil)
          (decklet-switch-current nil)
          (decklet-switch-after-hook nil)
-         (decklet-switch--base-values (make-hash-table :test #'eq))
          (decklet-switch--applied-vars nil)
          (decklet-switch-test--setter-calls nil)
          (saved-opt decklet-switch-test--custom-opt))

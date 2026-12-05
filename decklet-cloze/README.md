@@ -58,10 +58,6 @@ submatch 1 is the answer:
 (setopt decklet-cloze-marker-regexp "{{\\([^}\n]+\\)}}")
 ```
 
-Other forms of the word in the hint, including common suffix forms, are masked
-too, so the hint does not give the answer away. They do not turn cloze on by
-themselves.
-
 ## License
 
 GPL v3. See the repo-level [`LICENSE`](../LICENSE).

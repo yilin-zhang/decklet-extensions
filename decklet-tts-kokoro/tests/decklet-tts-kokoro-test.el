@@ -35,49 +35,18 @@ Provides `manifest-file' and `audio-dir'; both are cleaned up."
            (progn ,@body)
          (delete-directory dir t)))))
 
-(defun decklet-tts-kokoro-test--write-manifest (cards)
-  "Write a manifest whose \"cards\" table holds CARDS (an alist)."
-  (let ((table (make-hash-table :test #'equal))
-        (card-table (make-hash-table :test #'equal)))
-    (dolist (entry cards)
-      (let ((record (make-hash-table :test #'equal)))
-        (dolist (kv (cdr entry))
-          (puthash (car kv) (cdr kv) record))
-        (puthash (car entry) record card-table)))
-    (puthash "version" decklet-tts-kokoro--manifest-version table)
-    (puthash "cards" card-table table)
-    (decklet-tts-kokoro--save-manifest table)))
-
-(ert-deftest remove-hook/drops-record-and-audio ()
+(ert-deftest hooks/trash-only-affected-card-audio ()
   (decklet-tts-kokoro-test--with-sidecar
-    (decklet-tts-kokoro-test--write-manifest
-     '(("1" . (("word" . "recorded") ("status" . "valid")))
-       ("2" . (("word" . "kept") ("status" . "valid")))))
     (with-temp-file (decklet-tts-kokoro-audio-path 1) (insert "mp3"))
-    (decklet-tts-kokoro--remove-cards '((:card-id 1)))
+    (with-temp-file (decklet-tts-kokoro-audio-path 2) (insert "mp3"))
+    (decklet-tts-kokoro--trash-cards '((:card-id 1)))
     (should-not (file-exists-p (decklet-tts-kokoro-audio-path 1)))
-    (let ((cards (gethash "cards" (decklet-tts-kokoro--load-manifest))))
-      (should-not (gethash "1" cards))
-      (should (gethash "2" cards)))))
+    (should (file-exists-p (decklet-tts-kokoro-audio-path 2)))))
 
-(ert-deftest stale-hook/marks-record-and-drops-audio ()
+(ert-deftest hooks/missing-audio-is-a-noop ()
   (decklet-tts-kokoro-test--with-sidecar
-    (decklet-tts-kokoro-test--write-manifest
-     '(("1" . (("word" . "recorded") ("status" . "valid")))))
-    (with-temp-file (decklet-tts-kokoro-audio-path 1) (insert "mp3"))
-    (decklet-tts-kokoro--stale-renamed-cards
-     '((:card-id 1 :new-word "presented")))
-    (should-not (file-exists-p (decklet-tts-kokoro-audio-path 1)))
-    (let ((record (gethash "1" (gethash "cards"
-                                        (decklet-tts-kokoro--load-manifest)))))
-      (should (equal "presented" (gethash "word" record)))
-      (should (equal "recorded" (gethash "previous_word" record)))
-      (should (equal "stale" (gethash "status" record))))))
-
-(ert-deftest remove-hook/no-manifest-is-a-noop ()
-  (decklet-tts-kokoro-test--with-sidecar
-    (decklet-tts-kokoro--remove-cards '((:card-id 7)))
-    (should-not (file-exists-p (decklet-tts-kokoro-manifest-path)))))
+    (decklet-tts-kokoro--trash-cards '((:card-id 7)))
+    (should-not (file-exists-p (decklet-tts-kokoro-audio-path 7)))))
 
 (ert-deftest sync/passes-paths-runtime-and-dry-run ()
   "Sync runs offline from the existing venv and gets every setting."

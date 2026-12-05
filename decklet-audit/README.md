@@ -23,8 +23,9 @@ words you have learned.
 ## Usage
 
 Run `M-x decklet-audit` to open an audit session in `*Decklet Audit*`, or
-switch to it if one is already open. By default, it picks up to 20 review cards
-due at least a year from now, farthest first.
+switch to it if one is already open. Selection is controlled by
+`decklet-audit-limit` and `decklet-audit-min-days-until-due`, ordered farthest
+due date first.
 
 Audit and normal review cannot run at the same time. Review hooks and UI
 extensions work in `*Decklet Audit*` as in normal review.

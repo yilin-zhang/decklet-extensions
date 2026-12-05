@@ -27,14 +27,13 @@
 
 ;;; Code:
 
-(require 'json)
 (require 'subr-x)
 (require 'decklet)
 (require 'decklet-audio)
 
 (defgroup decklet-tts-kokoro nil
   "Local Kokoro pronunciation generation for Decklet."
-  :group 'multimedia)
+  :group 'decklet)
 
 (defcustom decklet-tts-kokoro-project-directory
   (file-name-directory
@@ -127,44 +126,6 @@ Short commands never show it."
   "Return the Kokoro audio path for CARD-ID."
   (decklet-card-sidecar-file (decklet-tts-kokoro-audio-dir) card-id "mp3"))
 
-(defconst decklet-tts-kokoro--manifest-version 1
-  "Manifest format version shared with the Python CLI.")
-
-(defun decklet-tts-kokoro--load-manifest ()
-  "Return the pronunciation manifest as nested hash tables.
-A missing file yields an empty manifest.  An unrecognized format
-signals an error, so the file is left as it is."
-  (let ((path (decklet-tts-kokoro-manifest-path)))
-    (if (not (file-exists-p path))
-        (let ((manifest (make-hash-table :test #'equal)))
-          (puthash "version" decklet-tts-kokoro--manifest-version manifest)
-          (puthash "cards" (make-hash-table :test #'equal) manifest)
-          manifest)
-      ;; Parse false as `:json-false' so `json-encode' round-trips
-      ;; booleans; nil round-trips as null on its own.
-      (let ((data (with-temp-buffer
-                    (insert-file-contents path)
-                    (json-parse-buffer :null-object nil
-                                       :false-object :json-false))))
-        (unless (and (hash-table-p data)
-                     (equal (gethash "version" data)
-                            decklet-tts-kokoro--manifest-version)
-                     (hash-table-p (gethash "cards" data)))
-          (error "Unsupported Kokoro manifest format: %s" path))
-        data))))
-
-(defun decklet-tts-kokoro--save-manifest (manifest)
-  "Write MANIFEST back to the manifest path, keeping a .bak copy."
-  (let ((path (decklet-tts-kokoro-manifest-path))
-        (json-encoding-pretty-print t)
-        (json-encoding-default-indentation "  "))
-    (make-directory (file-name-directory path) t)
-    (when (file-exists-p path)
-      (copy-file path (concat path ".bak") t t t))
-    (let ((coding-system-for-write 'utf-8-unix))
-      (with-temp-file path
-        (insert (json-encode manifest) "\n")))))
-
 (defun decklet-tts-kokoro--trash-audio (card-id)
   "Move CARD-ID's audio to the trash, if present."
   (let ((path (decklet-tts-kokoro-audio-path card-id))
@@ -238,11 +199,11 @@ so its per-card progress lines are visible, subject to
        process
        (lambda (proc _event)
          (when (memq (process-status proc) '(exit signal))
-           (if (= 0 (process-exit-status proc))
-               (message "%s" success-message)
-             (message "Decklet Kokoro command failed (code %d)"
-                      (process-exit-status proc))
-             (display-buffer (process-buffer proc))))))
+           (let ((code (process-exit-status proc)))
+             (if (= 0 code)
+                 (message "%s" success-message)
+               (message "Decklet Kokoro command failed (code %d)" code)
+               (display-buffer (process-buffer proc)))))))
       process)))
 
 ;;;###autoload
@@ -261,7 +222,8 @@ so its per-card progress lines are visible, subject to
 (defun decklet-tts-kokoro-regenerate-word (&optional prompt-for-pronunciation)
   "Regenerate Kokoro audio for the current card.
 With prefix argument PROMPT-FOR-PRONUNCIATION, ask for an optional
-Kokoro/Misaki phoneme override.  Empty input uses automatic G2P."
+Kokoro/Misaki phoneme override.  Empty input uses the saved
+pronunciation, or automatic G2P when there is none."
   (interactive "P")
   (let* ((word (decklet-prompt-word "Word: "))
          (card-id (decklet-with-db
@@ -286,9 +248,10 @@ Kokoro/Misaki phoneme override.  Empty input uses automatic G2P."
 ;;;###autoload
 (defun decklet-tts-kokoro-sync (&optional dry-run)
   "Sync Kokoro audio with the active Decklet DB.
-Reconcile deleted and renamed cards, then generate every missing or
-stale item using automatic G2P.  With prefix argument DRY-RUN,
-report the planned work without modifying files."
+Reconcile deleted and renamed cards, then generate missing audio,
+using saved pronunciations and automatic G2P for cards without one.
+With prefix argument DRY-RUN, report the planned work without
+modifying files."
   (interactive "P")
   (decklet-tts-kokoro--start
    "decklet-tts-kokoro-sync"
@@ -299,52 +262,19 @@ report the planned work without modifying files."
      "Decklet Kokoro sync finished")
    t))
 
-(defun decklet-tts-kokoro--remove-cards (events)
-  "Remove Kokoro records and cached audio for deleted cards in EVENTS.
-Simple bookkeeping done directly in Emacs; a concurrent CLI sync can
-in principle overwrite the manifest edit, in which case that same
-sync reconciles the deletion from the DB anyway."
-  (let* ((manifest (decklet-tts-kokoro--load-manifest))
-         (cards (gethash "cards" manifest))
-         (changed nil))
-    (dolist (event events)
-      (let* ((card-id (plist-get event :card-id))
-             (key (number-to-string card-id)))
-        (when (gethash key cards)
-          (remhash key cards)
-          (setq changed t))
-        (decklet-tts-kokoro--trash-audio card-id)))
-    (when changed
-      (decklet-tts-kokoro--save-manifest manifest))))
-
-(defun decklet-tts-kokoro--stale-renamed-cards (events)
-  "Mark renamed cards in EVENTS stale and discard their old audio.
-This matches the CLI's stale command.  The record keeps its history
-and is flagged for regeneration by the next sync."
-  (let* ((manifest (decklet-tts-kokoro--load-manifest))
-         (cards (gethash "cards" manifest))
-         (changed nil))
-    (dolist (event events)
-      (let* ((card-id (plist-get event :card-id))
-             (key (number-to-string card-id))
-             (record (gethash key cards)))
-        (when record
-          (puthash "previous_word" (gethash "word" record) record)
-          (puthash "word" (plist-get event :new-word) record)
-          (puthash "status" "stale" record)
-          (puthash "updated_at"
-                   (format-time-string "%FT%T%:z" nil t) record)
-          (setq changed t))
-        (decklet-tts-kokoro--trash-audio card-id)))
-    (when changed
-      (decklet-tts-kokoro--save-manifest manifest))))
+(defun decklet-tts-kokoro--trash-cards (events)
+  "Move cached Kokoro audio for cards in EVENTS to the trash.
+Runs on delete and rename; the Python CLI reconciles the manifest on
+the next sync."
+  (dolist (event events)
+    (decklet-tts-kokoro--trash-audio (plist-get event :card-id))))
 
 (add-hook 'decklet-audio-resolver-functions
           #'decklet-tts-kokoro-audio-resolver)
 (add-hook 'decklet-cards-deleted-functions
-          #'decklet-tts-kokoro--remove-cards)
+          #'decklet-tts-kokoro--trash-cards)
 (add-hook 'decklet-cards-renamed-functions
-          #'decklet-tts-kokoro--stale-renamed-cards)
+          #'decklet-tts-kokoro--trash-cards)
 
 (provide 'decklet-tts-kokoro)
 

@@ -26,9 +26,9 @@
 ;; through Decklet's card lifecycle hooks, and registers a resolver on
 ;; `decklet-audio-resolver-functions' for playback.
 ;;
-;; Audio is named by card id.  Deleting a card deletes its audio.
-;; Renaming one moves the audio to the trash, because it still speaks
-;; the old word, and the next `decklet-tts-edge-sync' regenerates it.
+;; Audio is named by card id.  Deleting or renaming a card moves its
+;; audio to the trash.  For a renamed card, the next
+;; `decklet-tts-edge-sync' regenerates it.
 
 ;;; Code:
 
@@ -38,7 +38,7 @@
 
 (defgroup decklet-tts-edge nil
   "Edge TTS audio generation for Decklet."
-  :group 'multimedia)
+  :group 'decklet)
 
 (defcustom decklet-tts-edge-project-directory
   (file-name-directory (or load-file-name (locate-library "decklet-tts-edge") default-directory))
@@ -168,8 +168,8 @@ WORD is accepted for the `decklet-audio' resolver contract."
 
 (defun decklet-tts-edge--trash-audio (events)
   "Move the audio of each card in EVENTS to the trash.
-A renamed card's audio speaks the old word, and the next
-`decklet-tts-edge-sync' regenerates it."
+Runs on delete and rename.  A renamed card's audio speaks the old
+word, and the next `decklet-tts-edge-sync' regenerates it."
   (let ((delete-by-moving-to-trash t))
     (dolist (event events)
       (let ((path (decklet-tts-edge-audio-path (plist-get event :card-id))))

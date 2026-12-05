@@ -67,9 +67,16 @@ CONTEXT is used as the error message prefix when command execution fails."
       (user-error "%s: %s" context (string-trim (buffer-string))))
     (buffer-string)))
 
+(defun decklet-import--check-db (db-file)
+  "Expand DB-FILE, ensure it exists, and ensure sqlite3 is available."
+  (let ((path (expand-file-name db-file)))
+    (unless (file-exists-p path)
+      (user-error "Database file does not exist: %s" path))
+    (decklet-import--ensure-sqlite)
+    path))
+
 (defun decklet-import-kindle--read-rows (db-file)
-  "Return Kindle rows as (STEM WORD USAGE) lists from DB-FILE.
-Each row comes from a LEFT JOIN between WORDS and LOOKUPS."
+  "Return Kindle rows as (STEM WORD USAGE) lists from DB-FILE."
   (let* ((sql
           (concat
            "SELECT "
@@ -124,10 +131,7 @@ ROWS should be a list of (STEM WORD USAGE)."
 (defun decklet-import-kindle (db-file)
   "Extract words from Kindle vocab DB-FILE and open a batch add buffer."
   (interactive "fKindle vocab.db file: ")
-  (setq db-file (expand-file-name db-file))
-  (unless (file-exists-p db-file)
-    (user-error "Database file does not exist: %s" db-file))
-  (decklet-import--ensure-sqlite)
+  (setq db-file (decklet-import--check-db db-file))
   (let* ((lines (decklet-import-kindle--rows->batch-lines
                  (decklet-import-kindle--read-rows db-file)))
          (word-count (seq-count (lambda (line) (not (string-prefix-p "#" line))) lines))
@@ -145,16 +149,13 @@ ROWS should be a list of (STEM WORD USAGE)."
           db-file
           "DELETE FROM LOOKUPS; DELETE FROM WORDS; DELETE FROM BOOK_INFO; VACUUM;"
           "Failed to clear database")
-         (message "Database cleared successfully"))))))
+         (message "Cleared %s" (file-name-nondirectory db-file)))))))
 
 ;;;###autoload
 (defun decklet-import-kobo (db-file)
   "Extract words from KoboReader DB-FILE and open a batch add buffer."
   (interactive "fKoboReader.sqlite file: ")
-  (setq db-file (expand-file-name db-file))
-  (unless (file-exists-p db-file)
-    (user-error "Database file does not exist: %s" db-file))
-  (decklet-import--ensure-sqlite)
+  (setq db-file (decklet-import--check-db db-file))
   (let* ((words
           ;; Kobo sometimes keeps a trailing comma, so deduplicate after
           ;; removing it.
@@ -177,7 +178,7 @@ ROWS should be a list of (STEM WORD USAGE)."
                                   (file-name-nondirectory db-file)))
          (decklet-import--sqlite-call
           db-file "DELETE FROM WordList; VACUUM;" "Failed to clear database")
-         (message "WordList cleared successfully"))))))
+         (message "Cleared %s" (file-name-nondirectory db-file)))))))
 
 (provide 'decklet-import)
 ;;; decklet-import.el ends here

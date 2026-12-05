@@ -40,28 +40,24 @@ the user's Trash; the function is stubbed instead."
       (with-temp-file kokoro (insert "mp3"))
       (should (equal kokoro (decklet-audio-file id))))))
 
-(ert-deftest decklet-tts-kokoro-integration/delete-card-removes-record-and-audio ()
-  "Deleting a real card drops its manifest record and trashes its audio."
+(ert-deftest decklet-tts-kokoro-integration/delete-and-rename-trash-audio ()
+  "Deleting or renaming a real card trashes its Kokoro audio."
   (decklet-test--with-temp-db
-    (let* ((id (plist-get (decklet-add-card "lucid") :card-id))
+    (let* ((deleted (plist-get (decklet-add-card "lucid") :card-id))
+           (renamed (plist-get (decklet-add-card "colour") :card-id))
            (trash-dir (expand-file-name "trash" decklet-directory))
-           (audio (decklet-tts-kokoro-audio-path id))
-           (manifest (decklet-tts-kokoro--load-manifest)))
-      (puthash (number-to-string id)
-               (let ((record (make-hash-table :test #'equal)))
-                 (puthash "word" "lucid" record)
-                 (puthash "status" "valid" record)
-                 record)
-               (gethash "cards" manifest))
-      (decklet-tts-kokoro--save-manifest manifest)
-      (make-directory (file-name-directory audio) t)
-      (with-temp-file audio (insert "mp3"))
+           (deleted-audio (decklet-tts-kokoro-audio-path deleted))
+           (renamed-audio (decklet-tts-kokoro-audio-path renamed)))
+      (make-directory (file-name-directory deleted-audio) t)
+      (with-temp-file deleted-audio (insert "mp3"))
+      (with-temp-file renamed-audio (insert "mp3"))
       (decklet-tts-kokoro-integration-test--with-fake-trash trash-dir
-        (decklet-delete-card id)
-        (should-not (file-exists-p audio))
-        (should (file-exists-p (expand-file-name (format "%d.mp3" id) trash-dir)))
-        (should-not (gethash (number-to-string id)
-                             (gethash "cards" (decklet-tts-kokoro--load-manifest))))))))
+        (decklet-delete-card deleted)
+        (decklet-set-card-word renamed "color")
+        (should-not (file-exists-p deleted-audio))
+        (should-not (file-exists-p renamed-audio))
+        (should (file-exists-p (expand-file-name (format "%d.mp3" deleted) trash-dir)))
+        (should (file-exists-p (expand-file-name (format "%d.mp3" renamed) trash-dir)))))))
 
 (provide 'decklet-tts-kokoro-integration-test)
 ;;; decklet-tts-kokoro-integration-test.el ends here

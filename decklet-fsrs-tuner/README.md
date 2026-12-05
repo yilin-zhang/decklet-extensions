@@ -27,12 +27,8 @@ You need [`uv`](https://docs.astral.sh/uv/) on `PATH`.
   :commands (decklet-fsrs-tuner-run decklet-fsrs-tuner-apply))
 ```
 
-Then set up the Python environment once:
-
-```bash
-cd ~/.emacs.d/elpa/decklet-fsrs-tuner/decklet-fsrs-tuner
-uv sync
-```
+Then run `uv sync` once in `decklet-fsrs-tuner-project-directory` to set up
+the Python environment.
 
 ## Usage
 

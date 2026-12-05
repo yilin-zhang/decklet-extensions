@@ -43,18 +43,19 @@ Sync shows its progress in a log buffer, one line per word
 (`[37/412] ok: abate`). Edge audio plays only when no other generator has a
 file for the card.
 
-Deleting a card deletes its audio. Renaming a card moves the old recording to
-the trash, and the next sync records the new word. Run a sync after editing
-the database by hand or restoring a backup.
+Deleting or renaming a card moves its audio to the trash, and for a renamed
+card the next sync records the new word. Run a sync after editing the database
+by hand or restoring a backup.
 
 ## CLI
 
-The same tool runs from a shell. Generate missing audio:
+The same tool runs from a shell (with `DECK` set to your `decklet-directory`).
+Generate missing audio:
 
 ```bash
 uv run decklet-tts-edge \
-  --db ~/.emacs.d/decklet/decklet.sqlite \
-  --out-dir ~/.emacs.d/decklet/audio/tts-edge
+  --db "$DECK/decklet.sqlite" \
+  --out-dir "$DECK/audio/tts-edge"
 ```
 
 Sync the audio folder with the database:
@@ -62,8 +63,8 @@ Sync the audio folder with the database:
 ```bash
 uv run decklet-tts-edge \
   --sync \
-  --db ~/.emacs.d/decklet/decklet.sqlite \
-  --out-dir ~/.emacs.d/decklet/audio/tts-edge
+  --db "$DECK/decklet.sqlite" \
+  --out-dir "$DECK/audio/tts-edge"
 ```
 
 ## License

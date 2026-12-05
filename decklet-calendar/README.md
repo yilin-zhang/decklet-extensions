@@ -24,7 +24,7 @@ Colors the Emacs calendar by how many
 With `decklet-calendar-mode` on, `M-x calendar` colors each date with
 `decklet-calendar-level-1-face` through `decklet-calendar-level-4-face`, from
 few to many due cards. Overdue cards count toward today. Moving point onto a
-marked date shows `N cards due on YYYY-MM-DD`.
+marked date shows how many cards are due that day.
 
 | Key or command | Description |
 |---|---|

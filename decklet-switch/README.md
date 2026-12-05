@@ -46,8 +46,8 @@ while any card back popup has unsaved edits. Unmodified card back popups are
 closed automatically.
 
 The active deck name is stored in `decklet-switch-current`. Add functions to
-`decklet-switch-after-hook` if you want to react to every switch (for example,
-re-applying per-deck tuned parameters with `decklet-fsrs-tuner-apply`).
+`decklet-switch-after-hook` to react to every switch (such as updating the
+modeline or reloading per-deck state).
 
 ## License
 
