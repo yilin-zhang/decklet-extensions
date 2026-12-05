@@ -25,8 +25,7 @@
   `(let* ((tmp (make-temp-file "decklet-fsrs-tuner-test-" nil ".json"))
           (,var tmp)
           (decklet-fsrs-tuner-output-file tmp)
-          (decklet-fsrs-parameters nil)
-          (decklet--fsrs-scheduler :stale-sentinel))
+          (decklet-fsrs-parameters nil))
      (unwind-protect
          (progn ,@body)
        (when (file-exists-p tmp) (delete-file tmp)))))
@@ -37,14 +36,13 @@
 ;;; apply --------------------------------------------------------------------
 
 (ert-deftest apply/valid-file-installs-float-vector ()
-  "Valid output installs 21 floats and drops the cached scheduler."
+  "Valid output installs a 21-float vector into `decklet-fsrs-parameters'."
   (decklet-fsrs-tuner-test--with-tmp-output out
     (decklet-fsrs-tuner-test--write out decklet-fsrs-tuner-test--valid-json)
     (let ((result (decklet-fsrs-tuner-apply)))
       (should (equal result decklet-fsrs-parameters))
       (should (= 21 (length decklet-fsrs-parameters)))
-      (should (cl-every #'floatp decklet-fsrs-parameters))
-      (should (null decklet--fsrs-scheduler)))))
+      (should (cl-every #'floatp decklet-fsrs-parameters)))))
 
 (ert-deftest apply/bad-file-leaves-parameters-alone ()
   "Output that would break scheduling is rejected and nothing changes."
@@ -60,16 +58,13 @@
     (decklet-fsrs-tuner-test--with-tmp-output out
       (decklet-fsrs-tuner-test--write out content)
       (should-not (decklet-fsrs-tuner-apply))
-      (should-not decklet-fsrs-parameters)
-      (should (eq decklet--fsrs-scheduler :stale-sentinel)))))
+      (should-not decklet-fsrs-parameters))))
 
 (ert-deftest apply/missing-output-returns-nil-and-leaves-state ()
   (let ((decklet-fsrs-tuner-output-file "/nonexistent-decklet-fsrs-tuner-test.json")
-        (decklet-fsrs-parameters :unchanged)
-        (decklet--fsrs-scheduler :unchanged))
+        (decklet-fsrs-parameters :unchanged))
     (should-not (decklet-fsrs-tuner-apply))
-    (should (eq decklet-fsrs-parameters :unchanged))
-    (should (eq decklet--fsrs-scheduler :unchanged))))
+    (should (eq decklet-fsrs-parameters :unchanged))))
 
 (provide 'decklet-fsrs-tuner-test)
 

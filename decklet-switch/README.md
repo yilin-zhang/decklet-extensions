@@ -30,10 +30,9 @@ Each entry in `decklet-switch-decks` uses either the short form
 
 - `:directory`: deck directory assigned to `decklet-directory`.
 - `:vars`: optional alist of `(SYMBOL . VALUE)` overrides applied while this
-  deck is active. Custom `:set` setters (such as `decklet-desired-retention`
-  and `decklet-fsrs-parameters`) are invoked automatically. Any variable
-  overridden by the previous deck is restored to its baseline before the next
-  deck is applied.
+  deck is active. Custom `:set` setters (such as `decklet-review-order`) are
+  invoked automatically. Any variable overridden by the previous deck is
+  restored to its baseline before the next deck is applied.
 - `:on-switch`: optional zero-argument function called after `decklet-directory`
   and `:vars` take effect.
 

@@ -4,8 +4,8 @@
 
 ;; Exercises `decklet-switch' against the real Decklet core: switching
 ;; between two decks isolates their databases and review logs, applies
-;; and restores core scheduler options (dropping the cached FSRS
-;; scheduler), and respects `decklet-session-active-p'.
+;; and restores core scheduler options, and respects
+;; `decklet-session-active-p'.
 
 ;;; Code:
 
@@ -36,23 +36,22 @@
             ;; Switching to ja sets retention to 0.85 and opens a fresh DB.
             (decklet-switch "ja")
             (should (= 0.85 decklet-desired-retention))
-            (should-not decklet--fsrs-scheduler)
+            (should (= 0.85 (fsrs-scheduler-desired-retention
+                             (decklet--get-fsrs-scheduler))))
             (decklet-with-db
               (should-not (decklet-get-card-id-by-word "apple"))
-              (decklet-add-card "ringo")
-              ;; Trigger scheduler creation so we can verify restoration drops it.
-              (should (decklet--get-fsrs-scheduler)))
-            ;; Switching back to en restores retention and drops the scheduler.
+              (decklet-add-card "ringo"))
+            ;; Switching back to en restores retention for the scheduler.
             (decklet-switch "en")
             (should (= saved-retention decklet-desired-retention))
-            (should-not decklet--fsrs-scheduler)
+            (should (= saved-retention (fsrs-scheduler-desired-retention
+                                        (decklet--get-fsrs-scheduler))))
             (decklet-with-db
               (should (decklet-get-card-id-by-word "apple"))
               (should-not (decklet-get-card-id-by-word "ringo"))))
         (decklet-db--disconnect)
         (decklet-switch--restore-vars)
         (set-default 'decklet-desired-retention saved-retention)
-        (setq decklet--fsrs-scheduler nil)
         (delete-directory root t)))))
 
 (ert-deftest decklet-switch-integration/refuses-while-connected ()

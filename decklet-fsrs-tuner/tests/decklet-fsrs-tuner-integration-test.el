@@ -30,9 +30,9 @@
       (let ((applied (decklet-fsrs-tuner-apply)))
         (should (= decklet-fsrs-tuner--parameter-count (length applied)))
         (should (equal applied decklet-fsrs-parameters))
-        (should-not decklet--fsrs-scheduler)
         ;; The real scheduler is built from the installed vector.
-        (should (decklet--get-fsrs-scheduler))
+        (should (equal applied
+                       (fsrs-scheduler-parameters (decklet--get-fsrs-scheduler))))
         (let ((meta (make-decklet-card-meta :card-id 1)))
           (should (numberp (decklet--simulate-review-interval meta 3))))))))
 
