@@ -77,42 +77,6 @@
         (decklet-db--disconnect)
         (delete-directory root t)))))
 
-(ert-deftest decklet-switch-integration/card-back-popup-guard ()
-  "Modified card backs block switching; unmodified ones are closed."
-  (decklet-test--with-temp-db
-    (let* ((root (make-temp-file "decklet-switch-cb-" t))
-           (dir-a (expand-file-name "a/" root))
-           (dir-b (expand-file-name "b/" root))
-           (decklet-switch-current nil)
-           (decklet-switch-after-hook nil)
-           (decklet-switch--applied-vars nil)
-           (decklet-switch-decks `(("a" . ,dir-a) ("b" . ,dir-b)))
-           (buf nil))
-      (unwind-protect
-          (progn
-            (decklet-switch "a")
-            (decklet-with-db
-              (decklet-add-card "glow")
-              (cl-letf (((symbol-function 'pop-to-buffer) #'ignore))
-                (decklet-show-card-back "glow")))
-            (setq buf (seq-find (lambda (b)
-                                  (buffer-local-value 'decklet-card-back-mode b))
-                                (buffer-list)))
-            (should buf)
-            (with-current-buffer buf
-              (insert "draft"))
-            (should-error (decklet-switch "b") :type 'user-error)
-            (should (buffer-live-p buf))
-            (should (equal "a" decklet-switch-current))
-            (with-current-buffer buf
-              (set-buffer-modified-p nil))
-            (decklet-switch "b")
-            (should-not (buffer-live-p buf))
-            (should (equal "b" decklet-switch-current)))
-        (decklet-test--force-kill buf)
-        (decklet-db--disconnect)
-        (delete-directory root t)))))
-
 (provide 'decklet-switch-integration-test)
 
 ;;; decklet-switch-integration-test.el ends here

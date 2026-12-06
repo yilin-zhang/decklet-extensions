@@ -40,10 +40,8 @@ Each entry in `decklet-switch-decks` uses either the short form
 
 Run `M-x decklet-switch` and pick a deck.
 
-To keep database state and open buffers consistent, `decklet-switch` refuses to
-run while a Decklet session is open (run `M-x decklet-disconnect` first) or
-while any card back popup has unsaved edits. Unmodified card back popups are
-closed automatically.
+To keep database state consistent, `decklet-switch` refuses to run while a
+Decklet session is open (run `M-x decklet-disconnect` first).
 
 The active deck name is stored in `decklet-switch-current`. Add functions to
 `decklet-switch-after-hook` to react to every switch (such as updating the

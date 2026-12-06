@@ -119,10 +119,10 @@ also contain:
 (defun decklet-switch (name)
   "Switch the active Decklet deck to NAME.
 NAME must match a key in `decklet-switch-decks'.  Refuse to switch
-while a Decklet session is active or any card back buffer has
-unsaved edits.  Restore variables overridden by the previous deck,
-update `decklet-directory', apply the new deck's `:vars', call its
-`:on-switch' function if given, and run `decklet-switch-after-hook'."
+while a Decklet session is active.  Restore variables overridden by
+the previous deck, update `decklet-directory', apply the new deck's
+`:vars', call its `:on-switch' function if given, and run
+`decklet-switch-after-hook'."
   (interactive (list (decklet-switch--read-name)))
   (let ((entry (assoc name decklet-switch-decks)))
     (unless entry
@@ -131,7 +131,6 @@ update `decklet-directory', apply the new deck's `:vars', call its
                  (decklet-switch--parse-spec name (cdr entry))))
       (when (decklet-session-active-p)
         (user-error "Decklet session is active; run `decklet-disconnect' first"))
-      (decklet-card-back-release)
       (let ((resolved-dir (file-name-as-directory (expand-file-name dir))))
         (decklet-switch--restore-vars)
         (setq decklet-directory resolved-dir)

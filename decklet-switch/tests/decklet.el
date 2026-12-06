@@ -5,9 +5,6 @@
 (defun decklet-session-active-p ()
   nil)
 
-(defun decklet-card-back-release ()
-  nil)
-
 (provide 'decklet)
 
 ;;; decklet.el ends here
