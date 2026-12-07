@@ -34,8 +34,8 @@ Call the two timestamps `<day-start>` and `<next-day-start>`.
 
 ## Due conditions per bucket
 
-From `decklet-db--due-items` (`decklet-db.el`) and `decklet-queue--counts`
-(`decklet-queue.el`):
+From `decklet-db--due-items` (`decklet-db.el`) and
+`decklet-review--refresh-counter` (`decklet-review.el`):
 
 | Bucket | Condition |
 |---|---|
