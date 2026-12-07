@@ -27,7 +27,6 @@
 
 ;;; Code:
 
-(require 'subr-x)
 (require 'decklet)
 (require 'decklet-audio)
 
@@ -126,13 +125,6 @@ Short commands never show it."
   "Return the Kokoro audio path for CARD-ID."
   (decklet-card-sidecar-file (decklet-tts-kokoro-audio-dir) card-id "mp3"))
 
-(defun decklet-tts-kokoro--trash-audio (card-id)
-  "Move CARD-ID's audio to the trash, if present."
-  (let ((path (decklet-tts-kokoro-audio-path card-id))
-        (delete-by-moving-to-trash t))
-    (when (file-exists-p path)
-      (delete-file path t))))
-
 (defun decklet-tts-kokoro-audio-resolver (card-id _word)
   "Return the Kokoro audio path for CARD-ID.
 WORD is accepted for the `decklet-audio' resolver contract."
@@ -165,12 +157,11 @@ Does nothing when `decklet-tts-kokoro-display-log' is nil."
     ;; tail of the output as it grows.
     (with-current-buffer buffer
       (setq-local window-point-insertion-type t))
-    (let ((window (display-buffer buffer)))
-      (when (window-live-p window)
-        ;; The buffer is reused across runs, so window point can land in
-        ;; the middle of an earlier run's output.
-        (with-selected-window window
-          (goto-char (point-max)))))))
+    (when-let* ((window (display-buffer buffer)))
+      ;; The buffer is reused across runs, so window point can land in
+      ;; the middle of an earlier run's output.
+      (with-selected-window window
+        (goto-char (point-max))))))
 
 (defun decklet-tts-kokoro--start (name args success-message &optional show-log)
   "Start subprocess NAME with ARGS and report SUCCESS-MESSAGE.
@@ -181,8 +172,8 @@ so its per-card progress lines are visible, subject to
           (file-name-as-directory
            (expand-file-name decklet-tts-kokoro-project-directory)))
          (buffer (get-buffer-create decklet-tts-kokoro--buffer-name))
-         (active (get-process name)))
-    (when (and active (process-live-p active))
+         (active-process (get-process name)))
+    (when (and active-process (process-live-p active-process))
       (user-error "%s is already running" name))
     (with-current-buffer buffer
       (goto-char (point-max))
@@ -262,19 +253,23 @@ modifying files."
      "Decklet Kokoro sync finished")
    t))
 
-(defun decklet-tts-kokoro--trash-cards (events)
+(defun decklet-tts-kokoro--on-cards-changed (events)
   "Move cached Kokoro audio for cards in EVENTS to the trash.
-Runs on delete and rename; the Python CLI reconciles the manifest on
+Runs on delete and rename.  The Python CLI reconciles the manifest on
 the next sync."
-  (dolist (event events)
-    (decklet-tts-kokoro--trash-audio (plist-get event :card-id))))
+  (let ((delete-by-moving-to-trash t))
+    (dolist (event events)
+      (let ((path (decklet-tts-kokoro-audio-path (plist-get event :card-id))))
+        ;; Trashing a missing file signals.
+        (when (file-exists-p path)
+          (delete-file path t))))))
 
 (add-hook 'decklet-audio-resolver-functions
           #'decklet-tts-kokoro-audio-resolver)
 (add-hook 'decklet-cards-deleted-functions
-          #'decklet-tts-kokoro--trash-cards)
+          #'decklet-tts-kokoro--on-cards-changed)
 (add-hook 'decklet-cards-renamed-functions
-          #'decklet-tts-kokoro--trash-cards)
+          #'decklet-tts-kokoro--on-cards-changed)
 
 (provide 'decklet-tts-kokoro)
 

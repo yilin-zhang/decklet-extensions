@@ -102,23 +102,22 @@ Does nothing when `decklet-tts-edge-display-log' is nil."
     ;; tail of the output as it grows.
     (with-current-buffer buffer
       (setq-local window-point-insertion-type t))
-    (let ((window (display-buffer buffer)))
-      (when (window-live-p window)
-        ;; The buffer is reused across runs, so window point can land in
-        ;; the middle of an earlier run's output.
-        (with-selected-window window
-          (goto-char (point-max)))))))
+    (when-let* ((window (display-buffer buffer)))
+      ;; The buffer is reused across runs, so window point can land in
+      ;; the middle of an earlier run's output.
+      (with-selected-window window
+        (goto-char (point-max))))))
 
 (defun decklet-tts-edge--start (name buffer-name args on-exit &optional show-log)
   "Run `decklet-tts-edge-command' with ARGS as process NAME.
 Output goes to BUFFER-NAME.  ON-EXIT is called with the exit code when
-the process ends; a failed run also displays its log.  With SHOW-LOG,
+the process ends.  A failed run also displays its log.  With SHOW-LOG,
 display the log while the command runs."
   (let ((default-directory (file-name-as-directory
                             (expand-file-name decklet-tts-edge-project-directory)))
         (buffer (get-buffer-create buffer-name))
-        (active (get-process name)))
-    (when (and active (process-live-p active))
+        (active-process (get-process name)))
+    (when (and active-process (process-live-p active-process))
       (user-error "%s is already running" name))
     (decklet-tts-edge--append-log
      buffer (format "Start: %s %s" decklet-tts-edge-command (string-join args " ")))
@@ -166,7 +165,7 @@ WORD is accepted for the `decklet-audio' resolver contract."
 
 ;; Card lifecycle
 
-(defun decklet-tts-edge--trash-audio (events)
+(defun decklet-tts-edge--on-cards-changed (events)
   "Move the audio of each card in EVENTS to the trash.
 Runs on delete and rename.  A renamed card's audio speaks the old
 word, and the next `decklet-tts-edge-sync' regenerates it."
@@ -177,8 +176,8 @@ word, and the next `decklet-tts-edge-sync' regenerates it."
         (when (file-exists-p path)
           (delete-file path t))))))
 
-(add-hook 'decklet-cards-deleted-functions #'decklet-tts-edge--trash-audio)
-(add-hook 'decklet-cards-renamed-functions #'decklet-tts-edge--trash-audio)
+(add-hook 'decklet-cards-deleted-functions #'decklet-tts-edge--on-cards-changed)
+(add-hook 'decklet-cards-renamed-functions #'decklet-tts-edge--on-cards-changed)
 
 ;; Commands
 
@@ -218,16 +217,20 @@ With prefix argument DRY-RUN, report changes without writing files."
      (lambda (code)
        ;; A run that exits with 2 prints no SYNC_RESULT line.
        (with-current-buffer buffer
-         (let ((generated (or (decklet-tts-edge--sync-read-number
-                               (if dry-run "planned_generate" "generated") start)
-                              0))
-               (trashed (or (decklet-tts-edge--sync-read-number "trashed" start) 0))
-               (failed (or (decklet-tts-edge--sync-read-number "failed" start) 0)))
+         (let ((generated-count
+                (or (decklet-tts-edge--sync-read-number
+                     (if dry-run "planned_generate" "generated") start)
+                    0))
+               (trashed-count
+                (or (decklet-tts-edge--sync-read-number "trashed" start) 0))
+               (failed-count
+                (or (decklet-tts-edge--sync-read-number "failed" start) 0)))
            (if (= code 0)
                (message "Decklet edge-tts sync %s: +%d generated, -%d trashed"
-                        (if dry-run "preview" "finished") generated trashed)
+                        (if dry-run "preview" "finished")
+                        generated-count trashed-count)
              (message "Decklet edge-tts sync failed (code %d): +%d, -%d, %d failed"
-                      code generated trashed failed)))))
+                      code generated-count trashed-count failed-count)))))
      t)
     (message "Decklet edge-tts sync started%s..." (if dry-run " (dry-run)" ""))))
 

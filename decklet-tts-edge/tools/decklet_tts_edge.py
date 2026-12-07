@@ -63,32 +63,15 @@ def extra_audio_files(out_dir: Path, expected_names: set[str]) -> list[Path]:
 
 
 def move_files_to_trash(paths: list[Path], dry_run: bool) -> int:
-    moved = 0
+    moved_count = 0
     for path in paths:
         if dry_run:
             print(f"trash: {path}")
-            moved += 1
+            moved_count += 1
             continue
-        try:
-            send2trash(str(path))
-            moved += 1
-        except Exception as exc:  # noqa: BLE001
-            print(f"failed to trash {path}: {exc}", file=sys.stderr)
-    return moved
-
-
-def print_sync_result(*, total: int, existing: int, planned_generate: int, generated: int, extras: int, trashed: int, failed: int, dry_run: bool) -> None:
-    print(
-        "SYNC_RESULT "
-        f"total={total} "
-        f"existing={existing} "
-        f"planned_generate={planned_generate} "
-        f"generated={generated} "
-        f"extras={extras} "
-        f"trashed={trashed} "
-        f"failed={failed} "
-        f"dry_run={1 if dry_run else 0}"
-    )
+        send2trash(str(path))
+        moved_count += 1
+    return moved_count
 
 
 async def list_voices() -> int:
@@ -101,7 +84,7 @@ async def list_voices() -> int:
 async def generate_one(*, word: str, text: str, out_path: Path, voice: str, rate: str, pitch: str, lead_in: str, retries: int, semaphore: asyncio.Semaphore) -> tuple[str, str | None]:
     async with semaphore:
         for attempt in range(retries + 1):
-            temporary: Path | None = None
+            temp_path: Path | None = None
             try:
                 communicate = edge_tts.Communicate(
                     text=f"{lead_in}{text}", voice=voice, rate=rate, pitch=pitch
@@ -112,18 +95,18 @@ async def generate_one(*, word: str, text: str, out_path: Path, voice: str, rate
                     suffix=".mp3",
                     delete=False,
                 ) as handle:
-                    temporary = Path(handle.name)
-                await communicate.save(str(temporary))
-                temporary.replace(out_path)
-                temporary = None
+                    temp_path = Path(handle.name)
+                await communicate.save(str(temp_path))
+                temp_path.replace(out_path)
+                temp_path = None
                 return word, None
             except Exception as exc:  # noqa: BLE001
                 if attempt >= retries:
                     return word, str(exc)
                 await asyncio.sleep((2**attempt) + random.uniform(0.0, 0.4))
             finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
+                if temp_path is not None:
+                    temp_path.unlink(missing_ok=True)
     raise AssertionError("unreachable")
 
 
@@ -159,31 +142,31 @@ async def run(args: argparse.Namespace) -> int:
     if args.limit > 0:
         cards = cards[: args.limit]
 
-    expected_names = {card_to_filename(card_id) for card_id, _ in cards}
-    extras: list[Path] = []
-    trashed = 0
+    extra_paths: list[Path] = []
+    trashed_count = 0
     if args.sync:
-        extras = extra_audio_files(out_dir, expected_names)
-        print(f"Extra audio files: {len(extras)}")
-        trashed = move_files_to_trash(extras, args.dry_run)
-        print(f"Moved to trash: {trashed}")
+        expected_names = {card_to_filename(card_id) for card_id, _ in cards}
+        extra_paths = extra_audio_files(out_dir, expected_names)
+        print(f"Extra audio files: {len(extra_paths)}")
+        trashed_count = move_files_to_trash(extra_paths, args.dry_run)
+        print(f"Moved to trash: {trashed_count}")
 
-    existing = 0
-    pending: list[tuple[str, Path]] = []
+    existing_count = 0
+    pending_items: list[tuple[str, Path]] = []
     for card_id, word in cards:
         path = out_dir / card_to_filename(card_id)
         if path.exists() and not args.overwrite:
-            existing += 1
+            existing_count += 1
         else:
-            pending.append((word, path))
+            pending_items.append((word, path))
 
     print(f"Total cards: {len(cards)}")
-    print(f"Already have audio: {existing}")
-    print(f"Will generate: {len(pending)}")
+    print(f"Already have audio: {existing_count}")
+    print(f"Will generate: {len(pending_items)}")
 
-    failures = 0
-    generated = 0
-    if not args.dry_run and pending:
+    failure_count = 0
+    generated_count = 0
+    if not args.dry_run and pending_items:
         semaphore = asyncio.Semaphore(max(1, args.workers))
         override_text = args.text.strip()
         tasks = [
@@ -198,37 +181,38 @@ async def run(args: argparse.Namespace) -> int:
                 retries=max(0, args.retries),
                 semaphore=semaphore,
             )
-            for word, path in pending
+            for word, path in pending_items
         ]
-        done = 0
-        total = len(tasks)
+        completed_count = 0
+        total_tasks = len(tasks)
         for coro in asyncio.as_completed(tasks):
             word, err = await coro
-            done += 1
+            completed_count += 1
             if err is None:
-                generated += 1
-                print(f"[{done}/{total}] ok: {word}")
+                generated_count += 1
+                print(f"[{completed_count}/{total_tasks}] ok: {word}")
             else:
-                failures += 1
-                print(f"[{done}/{total}] fail: {word} ({err})", file=sys.stderr)
+                failure_count += 1
+                print(f"[{completed_count}/{total_tasks}] fail: {word} ({err})", file=sys.stderr)
 
-        if failures:
-            print(f"Done with {failures} failures", file=sys.stderr)
+        if failure_count:
+            print(f"Done with {failure_count} failures", file=sys.stderr)
         else:
             print("Done")
 
     if args.sync:
-        print_sync_result(
-            total=len(cards),
-            existing=existing,
-            planned_generate=len(pending),
-            generated=generated,
-            extras=len(extras),
-            trashed=trashed,
-            failed=failures,
-            dry_run=args.dry_run,
+        print(
+            "SYNC_RESULT "
+            f"total={len(cards)} "
+            f"existing={existing_count} "
+            f"planned_generate={len(pending_items)} "
+            f"generated={generated_count} "
+            f"extras={len(extra_paths)} "
+            f"trashed={trashed_count} "
+            f"failed={failure_count} "
+            f"dry_run={1 if args.dry_run else 0}"
         )
-    return 1 if failures else 0
+    return 1 if failure_count else 0
 
 
 def main() -> int:

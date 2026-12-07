@@ -11,7 +11,7 @@ from a URL or a local file, and view it in a popup during review.
        :lisp-dir "decklet-images"
        :rev :newest)
   :custom
-  ;; Image folder; a relative name is inside `decklet-directory'.
+  ;; Image folder. A relative name is inside `decklet-directory'.
   ;; (decklet-images-directory "images")
   ;; Extensions recognized when looking up images.
   ;; (decklet-images-extensions '("png" "jpg" "jpeg" "gif" "webp"))
@@ -19,7 +19,7 @@ from a URL or a local file, and view it in a popup during review.
   ;; (decklet-images-default-extension "png")
   ;; Space, in characters, between the image and the window edge.
   ;; (decklet-images-popup-padding 1)
-  ;; Review and edit-table indicators; nil hides them.
+  ;; Review and edit-table indicators. nil hides them.
   ;; (decklet-images-review-indicator "[IMAGE]")
   ;; (decklet-images-edit-indicator "♣")
   :hook ((decklet-review-mode . decklet-images-mode)

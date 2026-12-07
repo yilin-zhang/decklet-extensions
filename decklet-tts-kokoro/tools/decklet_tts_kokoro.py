@@ -22,7 +22,8 @@ from send2trash import send2trash
 
 MANIFEST_VERSION = 1
 REPO_ID = "hexgrad/Kokoro-82M"
-ACCENTS = ("en-us", "en-gb")
+ACCENT_LANG_CODES = {"en-us": "a", "en-gb": "b"}
+ACCENTS = tuple(ACCENT_LANG_CODES)
 SAVE_EVERY = 250
 CONFIDENCE_VALUES = {"high", "medium", "low", "approved"}
 CARDS_SQL = """
@@ -41,25 +42,33 @@ def load_manifest(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {"version": MANIFEST_VERSION, "cards": {}}
     with path.open(encoding="utf-8") as handle:
-        data = json.load(handle)
-    if data.get("version") != MANIFEST_VERSION or not isinstance(data.get("cards"), dict):
+        manifest = json.load(handle)
+    if manifest.get("version") != MANIFEST_VERSION or not isinstance(manifest.get("cards"), dict):
         raise ValueError(f"Unsupported manifest format: {path}")
-    return data
+    return manifest
 
 
-def save_manifest(path: Path, data: dict[str, Any]) -> None:
+def save_manifest(path: Path, manifest: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         shutil.copy2(path, path.with_suffix(path.suffix + ".bak"))
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    temp_path: Path | None = None
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            prefix=f".{path.name}.",
+            dir=path.parent,
+            delete=False,
+        ) as handle:
+            temp_path = Path(handle.name)
+            json.dump(manifest, handle, ensure_ascii=False, indent=2, sort_keys=True)
             handle.write("\n")
-        os.replace(temporary, path)
+        temp_path.replace(path)
+        temp_path = None
     finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -89,7 +98,7 @@ def fetch_card(db_path: Path, card_id: int | None, word: str | None) -> dict[str
         assert word is not None
         target_value = word
     query = f"""
-        SELECT card_id, word, COALESCE(hint, '') AS hint, COALESCE(back, '') AS back
+        SELECT card_id, word
         FROM cards
         WHERE archived_at IS NULL AND {clause}
         ORDER BY card_id
@@ -108,15 +117,11 @@ def audio_path(out_dir: Path, card_id: int) -> Path:
     return out_dir / f"{card_id}.mp3"
 
 
-def lang_code(accent: str) -> str:
-    return {"en-us": "a", "en-gb": "b"}[accent]
-
-
 def phonemize(text: str, accent: str) -> str:
     from kokoro import KPipeline
 
     pipeline = KPipeline(
-        lang_code=lang_code(accent),
+        lang_code=ACCENT_LANG_CODES[accent],
         repo_id=REPO_ID,
         model=False,
     )
@@ -145,7 +150,7 @@ def load_pipeline(model_dir: Path, accent: str, device: str):
         model=str(weights),
     ).to(device).eval()
     return KPipeline(
-        lang_code=lang_code(accent),
+        lang_code=ACCENT_LANG_CODES[accent],
         repo_id=REPO_ID,
         model=model,
     )
@@ -191,7 +196,7 @@ def write_mp3(audio, destination: Path, ffmpeg: str, trim_threshold: str, trim_k
             ],
             check=True,
         )
-        os.replace(mp3_path, destination)
+        mp3_path.replace(destination)
 
 
 def synthesize(
@@ -230,13 +235,13 @@ def candidate_reason(
     card: dict[str, Any],
     record: dict[str, Any] | None,
     output: Path,
-    accent: str | None = None,
+    accent: str,
 ) -> str | None:
     if record is not None and record["word"] != card["word"]:
         return "stale"
     if record is None or record["status"] != "valid":
         return "missing-manifest"
-    if accent is not None and record["accent"] != accent:
+    if record["accent"] != accent:
         return "accent-changed"
     if not output.exists():
         return "missing-audio"
@@ -257,7 +262,6 @@ def make_record(
     pronunciation: str,
     source: str,
     confidence: str,
-    status: str = "valid",
 ) -> dict[str, Any]:
     return {
         "word": word,
@@ -265,7 +269,7 @@ def make_record(
         "pronunciation": pronunciation,
         "source": source,
         "confidence": confidence,
-        "status": status,
+        "status": "valid",
         "updated_at": now_iso(),
     }
 
@@ -309,35 +313,40 @@ def command_set(args: argparse.Namespace) -> int:
 
 
 def command_set_batch(args: argparse.Namespace) -> int:
-    cards = fetch_cards(args.db)
-    by_id = {card["card_id"]: card for card in cards}
+    cards_by_id = {card["card_id"]: card for card in fetch_cards(args.db)}
     manifest = load_manifest(args.manifest)
-    updated = 0
+    updated_count = 0
     with args.input.open(encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
             if not line.strip():
                 continue
             item = json.loads(line)
-            card = by_id.get(int(item["card_id"]))
+            card = cards_by_id.get(int(item["card_id"]))
             if card is None:
                 raise ValueError(f"Line {line_number}: no active card ID {item['card_id']}")
-            pronunciation = str(item["pronunciation"]).strip()
-            confidence = str(item["confidence"])
-            if not pronunciation:
-                raise ValueError(f"Line {line_number}: pronunciation is empty")
-            if confidence not in CONFIDENCE_VALUES:
+            raw_pronunciation = item["pronunciation"]
+            confidence = item["confidence"]
+            accent = item.get("accent", args.accent)
+            source = item["source"]
+            if not isinstance(raw_pronunciation, str) or not raw_pronunciation.strip():
+                raise ValueError(f"Line {line_number}: pronunciation must be a non-empty string")
+            if not isinstance(confidence, str) or confidence not in CONFIDENCE_VALUES:
                 raise ValueError(f"Line {line_number}: invalid confidence {confidence!r}")
+            if not isinstance(accent, str) or accent not in ACCENT_LANG_CODES:
+                raise ValueError(f"Line {line_number}: invalid accent {accent!r}")
+            if not isinstance(source, str) or not source.strip():
+                raise ValueError(f"Line {line_number}: source must be a non-empty string")
             manifest["cards"][str(card["card_id"])] = make_record(
                 word=card["word"],
-                accent=str(item.get("accent", args.accent)),
-                pronunciation=pronunciation,
-                source=str(item["source"]),
+                accent=accent,
+                pronunciation=raw_pronunciation.strip(),
+                source=source,
                 confidence=confidence,
             )
-            updated += 1
-    if updated:
+            updated_count += 1
+    if updated_count:
         save_manifest(args.manifest, manifest)
-    print(f"SET_BATCH_RESULT updated={updated}")
+    print(f"SET_BATCH_RESULT updated={updated_count}")
     return 0
 
 
@@ -346,9 +355,9 @@ def command_generate(args: argparse.Namespace) -> int:
     manifest = load_manifest(args.manifest)
     key = str(card["card_id"])
     record = manifest["cards"].get(key)
-    explicit = args.pronunciation.strip() or None
-    if explicit:
-        pronunciation = explicit
+    explicit_pronunciation = args.pronunciation.strip() or None
+    if explicit_pronunciation:
+        pronunciation = explicit_pronunciation
         source = "manual"
         confidence = "approved"
     elif valid_record(record, card["word"], args.accent):
@@ -384,35 +393,44 @@ def command_generate(args: argparse.Namespace) -> int:
     return 0
 
 
-def run_batch(args: argparse.Namespace, *, overwrite: bool, auto_missing: bool) -> int:
-    cards = fetch_cards(args.db)
-    manifest = load_manifest(args.manifest)
-    pending = []
+def run_batch(
+    args: argparse.Namespace,
+    *,
+    overwrite: bool,
+    auto_missing: bool,
+    cards: list[dict[str, Any]] | None = None,
+    manifest: dict[str, Any] | None = None,
+) -> int:
+    if cards is None:
+        cards = fetch_cards(args.db)
+    if manifest is None:
+        manifest = load_manifest(args.manifest)
+    pending_jobs = []
     for card in cards:
         record = manifest["cards"].get(str(card["card_id"]))
         output = audio_path(args.out_dir, card["card_id"])
         usable = valid_record(record, card["word"], args.accent)
         if (usable and (overwrite or not output.exists())) or (auto_missing and not usable):
-            pending.append((card, record, output, usable))
+            pending_jobs.append((card, record, output, usable))
     if args.dry_run:
-        for card, _, output, _ in pending:
+        for card, _, output, _ in pending_jobs:
             print(json.dumps({"card_id": card["card_id"], "word": card["word"], "audio_path": str(output)},
                              ensure_ascii=False))
-        print(f"BATCH_RESULT planned={len(pending)} generated=0 failed=0 dry_run=1")
+        print(f"BATCH_RESULT planned={len(pending_jobs)} generated=0 failed=0 dry_run=1")
         return 0
-    if not pending:
+    if not pending_jobs:
         print("BATCH_RESULT planned=0 generated=0 failed=0 dry_run=0")
         return 0
     # Loading the pipeline is slow and silent, so print the batch size and phase
     # first so a warming model looks different from a hung process.
-    print(f"Will generate: {len(pending)}")
+    print(f"Will generate: {len(pending_jobs)}")
     print("Loading Kokoro pipeline...")
     pipeline = load_pipeline(args.model_dir, args.accent, args.device)
     voice_path = resolve_voice(args.model_dir, args.voice)
-    generated = 0
-    failed = 0
+    generated_count = 0
+    failed_count = 0
     unsaved_records = 0
-    for index, (card, record, output, use_record) in enumerate(pending, start=1):
+    for index, (card, record, output, use_record) in enumerate(pending_jobs, start=1):
         try:
             generated_pronunciation = synthesize(
                 pipeline=pipeline,
@@ -434,21 +452,21 @@ def run_batch(args: argparse.Namespace, *, overwrite: bool, auto_missing: bool) 
                     confidence="unreviewed",
                 )
                 unsaved_records += 1
-            generated += 1
-            print(f"[{index}/{len(pending)}] ok: {card['word']}")
+            generated_count += 1
+            print(f"[{index}/{len(pending_jobs)}] ok: {card['word']}")
             if unsaved_records >= SAVE_EVERY:
                 save_manifest(args.manifest, manifest)
                 unsaved_records = 0
         except Exception as error:  # noqa: BLE001
-            failed += 1
-            print(f"[{index}/{len(pending)}] fail: {card['word']} ({error})", file=sys.stderr)
+            failed_count += 1
+            print(f"[{index}/{len(pending_jobs)}] fail: {card['word']} ({error})", file=sys.stderr)
     if unsaved_records:
         save_manifest(args.manifest, manifest)
     print(
-        f"BATCH_RESULT planned={len(pending)} generated={generated} "
-        f"failed={failed} dry_run=0"
+        f"BATCH_RESULT planned={len(pending_jobs)} generated={generated_count} "
+        f"failed={failed_count} dry_run=0"
     )
-    return 1 if failed else 0
+    return 1 if failed_count else 0
 
 
 def command_batch(args: argparse.Namespace) -> int:
@@ -465,37 +483,38 @@ def trash_paths(paths: Iterable[Path]) -> int:
 
 
 def command_sync(args: argparse.Namespace) -> int:
-    cards = {card["card_id"]: card for card in fetch_cards(args.db)}
+    cards = fetch_cards(args.db)
+    cards_by_id = {card["card_id"]: card for card in cards}
     manifest = load_manifest(args.manifest)
     records = manifest["cards"]
-    removed = 0
-    stale = 0
-    trash = []
+    removed_count = 0
+    stale_count = 0
+    paths_to_trash = []
     for key in list(records):
         card_id = int(key)
-        card = cards.get(card_id)
+        card = cards_by_id.get(card_id)
         if card is None:
             records.pop(key)
-            removed += 1
-            trash.append(audio_path(args.out_dir, card_id))
+            removed_count += 1
+            paths_to_trash.append(audio_path(args.out_dir, card_id))
         elif records[key]["word"] != card["word"]:
             mark_stale(records[key], card["word"])
-            stale += 1
-            trash.append(audio_path(args.out_dir, card_id))
-    trashed = 0 if args.dry_run else trash_paths(trash)
-    if (removed or stale) and not args.dry_run:
+            stale_count += 1
+            paths_to_trash.append(audio_path(args.out_dir, card_id))
+    trashed_count = 0 if args.dry_run else trash_paths(paths_to_trash)
+    if (removed_count or stale_count) and not args.dry_run:
         save_manifest(args.manifest, manifest)
-    missing_audio = sum(
+    missing_audio_count = sum(
         1
-        for card_id, card in cards.items()
+        for card_id, card in cards_by_id.items()
         if valid_record(records.get(str(card_id)), card["word"])
         and not audio_path(args.out_dir, card_id).exists()
     )
     print(
-        f"SYNC_RESULT removed={removed} stale={stale} "
-        f"trashed={trashed} missing_audio={missing_audio}"
+        f"SYNC_RESULT removed={removed_count} stale={stale_count} "
+        f"trashed={trashed_count} missing_audio={missing_audio_count}"
     )
-    return run_batch(args, overwrite=False, auto_missing=True)
+    return run_batch(args, overwrite=False, auto_missing=True, cards=cards, manifest=manifest)
 
 
 def command_phonemize(args: argparse.Namespace) -> int:

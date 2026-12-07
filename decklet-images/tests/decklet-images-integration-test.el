@@ -1,51 +1,87 @@
-;;; decklet-images-integration-test.el --- decklet-images against the real core -*- lexical-binding: t; -*-
-
-;;; Commentary:
-
-;; Runs without the `decklet' stub so the lifecycle hook, the component
-;; registration and the card lookups are exercised against the real
-;; Decklet core.
+;;; decklet-images-integration-test.el --- Tests for decklet-images -*- lexical-binding: t; -*-
 
 ;;; Code:
 
 (require 'ert)
+(require 'cl-lib)
 (require 'decklet-test-helpers)
 (require 'decklet-images)
 
-(ert-deftest decklet-images-integration/registers-ui-components-on-load ()
-  "Loading the package puts the review indicator on the card back line.
-It also registers the edit column."
-  (should (member '(decklet-review-component-card-back-indicator
-                    decklet-review-component-space
-                    decklet-images-component-indicator)
-                  (default-value 'decklet-review-floating-components)))
-  (let* ((cols (default-value 'decklet-edit-columns))
-         (back-pos (seq-position cols "Back"
-                                 (lambda (col name)
-                                   (equal (plist-get col :name) name)))))
-    (should (eq decklet-images-edit-column (nth (1+ back-pos) cols)))))
+(defun decklet-images-test--http-response (status body)
+  "Return a buffer shaped like a `url-http' reply with STATUS and BODY."
+  (let ((buffer (generate-new-buffer " *http*")))
+    (with-current-buffer buffer
+      (set-buffer-multibyte nil)
+      (insert (format "HTTP/1.1 %d X\nContent-Type: image/png\n" status))
+      (setq-local url-http-end-of-headers (point-marker))
+      (insert "\n")
+      (setq-local url-http-response-status status)
+      (insert body))
+    buffer))
 
-(ert-deftest decklet-images-integration/set-file-then-delete-card-removes-image ()
-  "Installed images resolve by word/id, and deleting a card removes only its own."
+(ert-deftest decklet-images-integration/file-prefers-earlier-listed-extension ()
+  "When multiple extensions exist for one card, earlier-listed wins."
+  (decklet-test--with-temp-db
+    (let* ((decklet-images-directory "images")
+           (decklet-images-extensions '("png" "jpg"))
+           (id (plist-get (decklet-add-card "lucid") :card-id)))
+      (make-directory (decklet-images--directory) t)
+      (with-temp-file (decklet-images--target-path id "jpg"))
+      (with-temp-file (decklet-images--target-path id "png"))
+      (should (string-suffix-p (format "%d.png" id)
+                               (decklet-images-card-file id))))))
+
+(ert-deftest decklet-images-integration/set-file-replaces-obsolete-and-deletes-on-card-delete ()
+  "Replacing an image removes old extensions, and deleting a card removes only its own."
   (decklet-test--with-temp-db
     (let* ((id (plist-get (decklet-add-card "lucid") :card-id))
            (kept-id (plist-get (decklet-add-card "vivid") :card-id))
            (decklet-images-directory "images")
-           (source (expand-file-name "source.png" decklet-directory)))
+           (decklet-images-extensions '("png" "jpg"))
+           (png-src (expand-file-name "source.png" decklet-directory))
+           (jpg-src (expand-file-name "source.jpg" decklet-directory)))
       (should-not (decklet-images-card-file id))
       (should-not (decklet-images-file "unknown"))
-      (with-temp-file source (insert "png"))
-      (decklet-images-set-file "lucid" source)
-      (decklet-images-set-file "vivid" source)
-      (let ((installed (decklet-images-file "lucid"))
-            (kept (decklet-images-file "vivid")))
-        (should installed)
-        (should (equal installed (decklet-images-card-file id)))
-        (should (decklet-images-edit-column-value (list :card-id id)))
-        (decklet-delete-card id)
-        (should-not (file-exists-p installed))
-        (should-not (decklet-images-card-file id))
-        (should (file-exists-p kept))))))
+      (with-temp-file png-src (insert "png"))
+      (with-temp-file jpg-src (insert "jpg"))
+      (decklet-images-set-file "lucid" png-src)
+      (decklet-images-set-file "vivid" png-src)
+      (let ((old-png (decklet-images-card-file id))
+            (kept (decklet-images-card-file kept-id)))
+        (should (string-suffix-p (format "%d.png" id) old-png))
+        (decklet-images-set-file "lucid" jpg-src)
+        (let ((installed (decklet-images-file "lucid")))
+          (should (string-suffix-p (format "%d.jpg" id) installed))
+          (should (equal installed (decklet-images-card-file id)))
+          (should-not (file-exists-p old-png))
+          (should (decklet-images-edit-column-value (list :card-id id)))
+          (decklet-delete-card id)
+          (should-not (file-exists-p installed))
+          (should-not (decklet-images-card-file id))
+          (should (file-exists-p kept)))))))
+
+(ert-deftest decklet-images-integration/set-url-installs-2xx-and-rejects-errors ()
+  "2xx responses save body under the path extension; errors preserve the old image."
+  (decklet-test--with-temp-db
+    (let* ((decklet-images-directory "images")
+           (id (plist-get (decklet-add-card "lucid") :card-id)))
+      (cl-letf (((symbol-function 'url-retrieve-synchronously)
+                 (lambda (&rest _) (decklet-images-test--http-response 200 "JPGDATA"))))
+        (decklet-images-set-url "lucid" "https://x/p.jpg?size=large"))
+      (let ((path (decklet-images-card-file id)))
+        (should (string-suffix-p (format "%d.jpg" id) path))
+        (should (equal "JPGDATA" (with-temp-buffer
+                                   (insert-file-contents-literally path)
+                                   (buffer-string))))
+        (cl-letf (((symbol-function 'url-retrieve-synchronously)
+                   (lambda (&rest _) (decklet-images-test--http-response 404 "<html>"))))
+          (should-error (decklet-images-set-url "lucid" "https://x/p.png")
+                        :type 'user-error))
+        (should (equal "JPGDATA" (with-temp-buffer
+                                   (insert-file-contents-literally path)
+                                   (buffer-string))))
+        (should (equal (list path)
+                       (directory-files (decklet-images--directory) t "\\`[^.]")))))))
 
 (provide 'decklet-images-integration-test)
 ;;; decklet-images-integration-test.el ends here

@@ -17,7 +17,7 @@ for playback.
        :rev :newest)
   :after decklet-audio
   :custom
-  ;; Audio folder; a relative name is inside `decklet-directory'.
+  ;; Audio folder. A relative name is inside `decklet-directory'.
   ;; (decklet-tts-edge-audio-directory "audio/tts-edge")
   ;; Text spoken before each word.
   ;; (decklet-tts-edge-lead-in ", ")

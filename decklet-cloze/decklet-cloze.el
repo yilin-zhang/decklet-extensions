@@ -27,7 +27,6 @@
 
 (require 'cl-lib)
 (require 'char-fold)
-(require 'subr-x)
 (require 'ucs-normalize)
 
 (require 'decklet)
@@ -162,7 +161,7 @@ slashes, is left alone even when it happens to spell the word."
       (let ((begin (match-beginning 1))
             (end (match-end 1))
             (whole-end (match-end 0)))
-        ;; The regexp is user input; an empty match would loop forever.
+        ;; The regexp is user input.  An empty match would loop forever.
         (unless (and begin (< begin end))
           (user-error "Cloze regexp matched empty text: %S"
                       decklet-cloze-marker-regexp))
@@ -291,9 +290,7 @@ on a process, and would ask before the card is on screen."
 (defun decklet-cloze-retry ()
   "Force or re-arm cloze for the current review card."
   (interactive nil decklet-review-mode)
-  (let* ((card-id (or decklet-current-card-id
-                      (user-error "No current review card")))
-         (card (decklet-get-card card-id)))
+  (let ((card (decklet-get-card decklet-current-card-id)))
     (decklet-cloze--cancel-prompt)
     (decklet-cloze--arm-card card)
     (decklet-review-refresh)))

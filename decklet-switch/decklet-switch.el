@@ -26,7 +26,6 @@
 
 ;;; Code:
 
-(require 'subr-x)
 (require 'decklet)
 
 (defgroup decklet-switch nil
@@ -39,7 +38,7 @@ Each element has either the short form (NAME . DIRECTORY) or the
 full form (NAME . PLIST).  PLIST must contain `:directory' and may
 also contain:
   `:vars'       alist of (SYMBOL . VALUE) overrides active while on
-                this deck; previous overrides are restored on switch.
+                this deck.  Previous overrides are restored on switch.
   `:on-switch'  zero-argument function called after switching to this
                 deck."
   :type '(alist :key-type (string :tag "Deck name")

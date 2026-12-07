@@ -1,27 +1,25 @@
 # Card-back generation spec
 
-You will generate thorough Emacs Org-mode card backs for a list of English vocabulary words. Match the depth and structure of the GOLD STANDARD below exactly.
+You will generate thorough Emacs Org-mode card backs for a list of English vocabulary words. Match the depth and structure of the reference example below.
 
 ## Steps
 1. Read the batch file whose path will be given to you in the agent task. Each non-empty line is one word/phrase.
 2. For each line, write one file named `<normalized>.org` into the output directory given in the agent task. Overwrite if it exists.
-3. For each line, ALSO write a hint file named `<normalized>.hint` beside the
+3. For each line, also write a hint file named `<normalized>.hint` beside the
    `.org`, following the sibling `hint-spec.md`. Read that spec before you
-   start. The hint is one example sentence (occasionally two) lifted from the
-   card back you just wrote, with the target word wrapped in `*asterisks*`. The
-   `.hint` file holds the hint text and nothing else.
+   start. The `.hint` file holds only the hint text.
 
 ## Filename normalization
 - lowercase
 - space → `-`
-- `/` (with surrounding spaces) → `-` (POSIX filenames cannot hold `/`; keep the DB `word` untouched)
+- `/` (with surrounding spaces) → `-` (POSIX filenames cannot hold `/`, so keep the DB `word` untouched)
 - en-dash `–` and em-dash `—` → `-`
 - keep accented letters (é, à, …) as-is
 - keep other characters as-is
 
-Examples: "electric cattle prod" → electric-cattle-prod.org ; "vis-à-vis" → vis-à-vis.org ; "cold–call" → cold-call.org ; "Chaucer" → chaucer.org
+Examples: `"electric cattle prod"` → `electric-cattle-prod.org`, `"vis-à-vis"` → `vis-à-vis.org`, `"cold–call"` → `cold-call.org`, `"Chaucer"` → `chaucer.org`.
 
-## GOLD STANDARD (your output must match this depth)
+## Reference example (match this depth)
 
 ```
 #+TITLE: Fawn
@@ -66,63 +64,63 @@ No major difference in meaning — all senses are understood on both sides of th
 - /Plural/ of the noun: /fawns/. The verb conjugates regularly: /fawn, fawned, fawning/.
 ```
 
-## HARD REQUIREMENTS (non-negotiable)
+## Requirements
 
 ### `#+TITLE:` and `#+SUBTITLE:`
-- `#+TITLE:` = the word/phrase in its ORIGINAL form from the batch file (preserve case, accents, dashes).
-- `#+SUBTITLE:` = all applicable parts of speech joined with `, ` (e.g. `noun, verb, adjective`), then ` | ` then IPA in slashes.
+- `#+TITLE:` = the word/phrase in its original form from the batch file (preserve case, accents, dashes).
+- `#+SUBTITLE:` = all applicable parts of speech joined with `, ` (such as `noun, verb, adjective`), then ` | ` then IPA in slashes.
 
 ### `* Meaning` (always present)
-- Cover all genuinely common senses. For multi-sense words, aim for 3–5 senses. For truly single-sense words, one is fine — but think hard first (many "simple" words have verb/adjective/figurative uses).
+- Cover all common senses. For multi-sense words, aim for 3 to 5 senses. For truly single-sense words, one is fine, though check carefully because many simple words have verb, adjective, or figurative uses.
 - Every sense numbered, starting with frequency label like `/(most common)/`, `/(also common — verb)/`, `/(less common)/`, `/(specialized — psychology)/`, `/(slang)/`, `/(figurative)/`. Tag the part of speech inside the frequency label when senses cross POS.
-- Each definition is 1–3 sentences with enough context to actually understand the word (not a bare gloss).
+- Each definition is 1 to 3 sentences with enough context to understand the word thoroughly.
 - Include specialized / slang / psychology / tech / finance / medical senses when they exist and are encountered in modern usage.
 
-### `* American vs. British English` (ALWAYS PRESENT — do NOT omit)
-- This section appears on every card, even when there is no major semantic difference.
-- Structure: a one-sentence lead, then a bulleted list covering the applicable axes:
-  - `/Spelling/:` (e.g. color/colour, realize/realise, program/programme)
-  - `/Pronunciation/:` give both AmE and BrE IPA if they differ noticeably; still note it when nearly identical
+### `* American vs. British English` (always present)
+- Include this section on every card, even when there is no major semantic difference.
+- Start with a one-sentence lead, then add a bulleted list covering the applicable axes:
+  - `/Spelling/:` (such as color/colour, realize/realise, program/programme)
+  - `/Pronunciation/:` give both AmE and BrE IPA if they differ noticeably, and still note it when nearly identical
   - `/Meaning/:` any sense that is AmE-only, BrE-only, or carries different connotations
   - `/Frequency/:` is the word more common on one side
   - `/Different word/:` if Americans and Brits use different everyday words (elevator/lift, pants/trousers)
   - `/Register/:` formality / slang differences between varieties
-- If genuinely no meaningful difference, still write the lead sentence and a short list noting spelling same, pronunciation same, usage equivalent — do not omit the section.
+- If there is no meaningful difference, still write the lead sentence and a short list noting matching spelling, pronunciation, and usage.
 
 ### `* Example Sentences` (always present)
-- **Example count >= Meaning count.** Every sense listed under `* Meaning` MUST get at least one example. If you have 5 senses, write at least 5 examples; 6 is ideal. If one sense is especially common, give it two.
+- **Example count >= Meaning count.** Every sense listed under `* Meaning` gets at least one example. If you have 5 senses, write at least 5 examples (6 is ideal). If one sense is especially common, give it two.
 - All inside `#+BEGIN_EXAMPLE` … `#+END_EXAMPLE`.
 - Numbered `1.`, `2.`, … at column 0.
-- Each sentence ends with a parenthetical tag naming the sense it illustrates, separated by a SINGLE SPACE — e.g. `... the edge of the forest. (young deer)`. Do NOT pad with multiple spaces for column alignment.
+- Each sentence ends with a parenthetical tag naming the sense it illustrates, separated by a single space, such as `... the edge of the forest. (young deer)`. Do not pad with multiple spaces for column alignment.
 - Use AmE/BrE variety labels like `(AmE)` / `(BrE)` inside or alongside when the example showcases a variety-specific usage.
 
 ### `* Notes` (always present, rich)
 - Bulleted list. Must cover at least 4 of the following categories:
   - `/Register/:` formal/informal/slang/offensive, tone, appropriateness
   - `/Common collocations/:` list several real collocations the learner will encounter
-  - `/Synonyms/:` AND/OR `/Antonyms/:` for the main sense(s)
+  - `/Synonyms/:` and/or `/Antonyms/:` for the main sense(s)
   - `/Don't confuse with/:` homophones, near-misses, easily-confused words (with brief disambiguation)
   - `/Etymology tip/:` when it aids memory
   - `/Inflections/:` plural form for nouns, irregular verb forms, comparative/superlative for adjectives (skip if trivially regular and unremarkable)
   - `/Common mistakes/:` typical learner errors
-- Nest sub-items with 2-space indentation for things like the homophone list in the gold standard.
+- Nest sub-items with 2-space indentation for things like the homophone list in the reference example.
 
 ### Formatting
 - Italics `/text/`, bold `*text*`, inline code `=text=`.
-- Every numbered meaning, every bullet, every example sentence is ONE single line — never wrap.
+- Keep every numbered meaning, bullet, and example sentence on one unwrapped line.
 - `-` and `1.` start at column 0 (sub-items indent 2 spaces).
 - Blank line before and after each `*` heading.
-- Single space between example sentence ending and the `(sense tag)` — no multi-space column alignment.
+- Separate the end of an example sentence and its `(sense tag)` with one space, with no multi-space column alignment.
 
 ### Proper nouns & phrases
 - Proper nouns (Chaucer, Frisbee, Lutheran): the Meaning section explains who/what it refers to and why it's culturally known. Still include AmE/BrE and Notes (origin, related terms, pronunciation quirks).
-- Multi-word phrases / idioms (je ne sais quoi, penny arcade, electric cattle prod): treat as a single entry; the `#+TITLE:` is the full phrase; part-of-speech is `idiom`, `noun phrase`, etc.
+- Multi-word phrases / idioms (je ne sais quoi, penny arcade, electric cattle prod): treat as a single entry with the full phrase in `#+TITLE:` and `idiom` or `noun phrase` as the part of speech.
 
 ## Deliverable
-Write all files from the batch — one `.org` and one `.hint` per word. At the end, report in under 60 words:
+Write all files from the batch (one `.org` and one `.hint` per word). At the end, report in under 60 words:
 - files written count (`.org` and `.hint`)
-- for each file, a one-token sanity flag: "full" (meets all hard requirements) or name the missing piece (e.g. "missing-notes", "amebre-thin")
-- any word for which you chose two hint sentences instead of one, and why
+- for each file, a one-token sanity flag: "full" (meets all requirements) or name the missing piece (such as "missing-notes", "amebre-thin")
+- any word given two hint sentences, and why
 - any word you could not handle and why
 
-Do NOT skip any word. Do NOT shortcut the `* American vs. British English` section.
+Do not skip any word, and always write the full `* American vs. British English` section.

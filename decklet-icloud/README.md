@@ -18,7 +18,7 @@ You need macOS and a Decklet core that provides `decklet-db-pre-connect-hook`.
   :custom
   ;; Lock file name in the profile directory.
   ;; (decklet-icloud-lock-file-name ".decklet-lock")
-  ;; Machine name written in the lock; nil uses the macOS
+  ;; Machine name written in the lock. nil uses the macOS
   ;; LocalHostName, then `system-name'.
   ;; (decklet-icloud-host-name nil)
   ;; Program that runs the status script.
@@ -62,7 +62,7 @@ file:
 ```emacs-lisp
 (when (eq system-type 'darwin)
   (defun my/trash-with-finder-fallback (orig file)
-    "Call ORIG on FILE; on `file-error', retry by asking Finder."
+    "Call ORIG on FILE. On `file-error', retry by asking Finder."
     (condition-case err
         (funcall orig file)
       (file-error

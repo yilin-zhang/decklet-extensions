@@ -27,9 +27,7 @@ an Emacs spaced-repetition system for language learners.
 package-lint and ERT. CI runs the same script. It expects the Decklet core
 checkout next to this repo (or at `DECKLET_CORE_DIR`).
 
-Unit tests (`*-test.el`) run against a stub `decklet.el` in each package's
-`tests/` directory. Integration tests (`*-integration-test.el`) run against
-the real Decklet core.
+All ERT tests run against the real Decklet core checkout.
 
 ## License
 

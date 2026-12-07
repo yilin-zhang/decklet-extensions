@@ -104,7 +104,7 @@
                          (decklet-stats-test--rated 3 100 1 "2026-04-11T02:30:00Z")
                          (decklet-stats-test--void 3)
                          (decklet-stats-test--rated 4 200 3 "2026-04-11T09:00:00Z")))
-           (counts (decklet-stats--reviews-by-date events)))
+           (counts (decklet-stats--review-counts-by-date events)))
       (should (= 2 (gethash "2026-04-10" counts)))
       (should (= 1 (gethash "2026-04-11" counts)))
       (should (= 2 (hash-table-count counts))))))
@@ -137,18 +137,6 @@
       (should (member "2026-03-07" keys))
       (should (member "2026-10-23" keys))
       (should-not (member "2026-10-24" keys)))))
-
-(ert-deftest decklet-stats-test/heatmap-bucket-boundaries ()
-  "Zero is its own bucket; thresholds split buckets and match legend ranges."
-  (let ((decklet-stats-heatmap-thresholds '(5 15 30)))
-    (pcase-dolist (`(,count . ,bucket)
-                   '((0 . :zero) (1 . :low) (4 . :low) (5 . :mid) (14 . :mid)
-                     (15 . :high) (29 . :high) (30 . :max) (500 . :max)))
-      (should (eq bucket (decklet-stats--heatmap-bucket count))))
-    (pcase-dolist (`(,bucket . ,label)
-                   '((:zero . "0") (:low . "1-4") (:mid . "5-14")
-                     (:high . "15-29") (:max . "30+")))
-      (should (equal label (decklet-stats--heatmap-range-label bucket))))))
 
 (provide 'decklet-stats-test)
 

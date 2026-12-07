@@ -150,7 +150,7 @@ Each call restarts the idle timer."
   (decklet-audio--mpv-ensure)
   (decklet-audio--mpv-send
    `(:command ["loadfile" ,(expand-file-name path) "replace"]))
-  (when (timerp decklet-audio--mpv-idle-timer)
+  (when decklet-audio--mpv-idle-timer
     (cancel-timer decklet-audio--mpv-idle-timer))
   (setq decklet-audio--mpv-idle-timer
         (when decklet-audio-mpv-idle-timeout
@@ -159,7 +159,7 @@ Each call restarts the idle timer."
 
 (defun decklet-audio--mpv-cleanup ()
   "Shut down the long-lived mpv daemon if running."
-  (when (timerp decklet-audio--mpv-idle-timer)
+  (when decklet-audio--mpv-idle-timer
     (cancel-timer decklet-audio--mpv-idle-timer))
   (setq decklet-audio--mpv-idle-timer nil)
   (when (and decklet-audio--mpv-process
@@ -183,9 +183,9 @@ stopped playing.  The next play starts it again."
 
 (defun decklet-audio--mpv-cleanup-at-session-end ()
   "Stop the mpv daemon when no Decklet review or edit buffer remains."
-  (let ((current (current-buffer)))
+  (let ((closing-buffer (current-buffer)))
     (unless (seq-some (lambda (buffer)
-                        (and (not (eq buffer current))
+                        (and (not (eq buffer closing-buffer))
                              (with-current-buffer buffer
                                (derived-mode-p 'decklet-review-mode
                                                'decklet-edit-mode))))

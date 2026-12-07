@@ -57,7 +57,7 @@ English configuration is:
       decklet-tts-kokoro-speed 1.0)
 ```
 
-Preserve user customizations. On Apple Silicon prefer `mps`; use `cpu` only
+Preserve user customizations. On Apple Silicon prefer `mps`, and use `cpu` only
 when MPS is unavailable or a model operation is incompatible.
 
 ## Verify offline

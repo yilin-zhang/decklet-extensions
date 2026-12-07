@@ -36,8 +36,8 @@ def read_log(path: Path) -> tuple[list[dict], set[int]]:
 
     Malformed lines are skipped with a warning, and other kinds are ignored.
     """
-    rated: list[dict] = []
-    voided: set[int] = set()
+    rated_records: list[dict] = []
+    voided_ids: set[int] = set()
     with path.open("r", encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, start=1):
             stripped = line.strip()
@@ -50,11 +50,11 @@ def read_log(path: Path) -> tuple[list[dict], set[int]]:
                 continue
             kind = rec.get("kind")
             if kind == "rated":
-                rated.append(rec)
+                rated_records.append(rec)
             elif kind == "void":
-                voided.add(rec["voids"])
+                voided_ids.add(rec["voids"])
             # Renames are ignored because card_id is stable across them.
-    return rated, voided
+    return rated_records, voided_ids
 
 
 def group_by_card(records: list[dict]) -> dict[int, list[dict]]:
@@ -70,7 +70,7 @@ def group_by_card(records: list[dict]) -> dict[int, list[dict]]:
 def parse_iso_utc(s: str) -> datetime:
     """Parse a UTC timestamp from the review log.
 
-    Decklet writes trailing-Z form (`2026-04-09T20:15:00Z`); Python 3.10's
+    Decklet writes trailing-Z form (`2026-04-09T20:15:00Z`). Python 3.10's
     `fromisoformat` does not accept Z, so rewrite to `+00:00` first.
     """
     if s.endswith("Z"):
@@ -84,7 +84,7 @@ def build_review_logs(by_card: dict[int, list[dict]]):
     py-fsrs 6 takes a flat list and groups by card_id itself.  fsrs is
     imported here so tests and dry runs work without it.
     """
-    from fsrs import Rating, ReviewLog  # type: ignore
+    from fsrs import Rating, ReviewLog
 
     rating_map = {
         1: Rating.Again,
@@ -107,7 +107,7 @@ def build_review_logs(by_card: dict[int, list[dict]]):
 
 def compute_parameters(review_logs) -> list[float]:
     """Run py-fsrs Optimizer and return the 21-float parameter list."""
-    from fsrs import Optimizer  # type: ignore
+    from fsrs import Optimizer
 
     optimizer = Optimizer(review_logs)
     params = optimizer.compute_optimal_parameters()
@@ -117,7 +117,7 @@ def compute_parameters(review_logs) -> list[float]:
 def write_json_atomic(path: Path, payload: dict) -> None:
     """Write PAYLOAD as indented JSON to PATH atomically."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary: Path | None = None
+    temp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w",
@@ -126,14 +126,14 @@ def write_json_atomic(path: Path, payload: dict) -> None:
             prefix=f".{path.name}.",
             delete=False,
         ) as fh:
-            temporary = Path(fh.name)
+            temp_path = Path(fh.name)
             json.dump(payload, fh, indent=2)
             fh.write("\n")
-        temporary.replace(path)
-        temporary = None
+        temp_path.replace(path)
+        temp_path = None
     finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 def main() -> int:
@@ -145,18 +145,19 @@ def main() -> int:
         print(f"Log file not found: {log_path}", file=sys.stderr)
         return 2
 
-    rated, voided = read_log(log_path)
-    effective = [r for r in rated if r["id"] not in voided]
-    by_card = group_by_card(effective)
+    rated_records, voided_ids = read_log(log_path)
+    effective_records = [r for r in rated_records if r["id"] not in voided_ids]
+    by_card = group_by_card(effective_records)
     print(
-        f"Read {len(rated)} rated, {len(voided)} voided, "
-        f"{len(effective)} effective across {len(by_card)} cards"
+        f"Read {len(rated_records)} rated, {len(voided_ids)} voided, "
+        f"{len(effective_records)} effective across {len(by_card)} cards"
     )
 
-    if len(effective) < args.min_reviews:
+    min_required = max(1, args.min_reviews)
+    if len(effective_records) < min_required:
         print(
-            f"Only {len(effective)} effective reviews; need at least "
-            f"{args.min_reviews} for meaningful tuning. "
+            f"Only {len(effective_records)} effective reviews; need at least "
+            f"{min_required} for meaningful tuning. "
             f"Pass --min-reviews N to override.",
             file=sys.stderr,
         )
@@ -167,27 +168,23 @@ def main() -> int:
         return 0
 
     review_logs = build_review_logs(by_card)
-    if not review_logs:
-        print("No usable reviews after filtering", file=sys.stderr)
-        return 3
-
     print(f"Running py-fsrs Optimizer on {len(review_logs)} ReviewLogs...")
     parameters = compute_parameters(review_logs)
 
     payload = {
         "parameters": parameters,
         "metrics": {
-            "effective_reviews": len(effective),
+            "effective_reviews": len(effective_records),
             "cards": len(by_card),
-            "voided": len(voided),
+            "voided": len(voided_ids),
         },
         "log_file": str(log_path),
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     write_json_atomic(out_path, payload)
     print(
-        f"TUNE_RESULT effective={len(effective)} cards={len(by_card)} "
-        f"voided={len(voided)} output={out_path}"
+        f"TUNE_RESULT effective={len(effective_records)} cards={len(by_card)} "
+        f"voided={len(voided_ids)} output={out_path}"
     )
     return 0
 

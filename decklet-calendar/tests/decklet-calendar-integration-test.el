@@ -1,9 +1,9 @@
-;;; decklet-calendar-integration-test.el --- decklet-calendar against core -*- lexical-binding: t; -*-
+;;; decklet-calendar-integration-test.el --- decklet-calendar against the real core -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
-;; Exercises `decklet-calendar' due-date aggregation against the real
-;; Decklet core via `decklet-db-select'.
+;; Exercises `decklet-calendar--due-counts-by-date' against the real
+;; Decklet SQLite schema, rollover rules, and archive semantics.
 
 ;;; Code:
 
@@ -18,14 +18,28 @@
           (decoded-time-day decoded)
           (decoded-time-year decoded))))
 
+(defun decklet-calendar-test--local-time (base-time day-offset hour)
+  "Return local time HOUR:00 on BASE-TIME's calendar date plus DAY-OFFSET."
+  (let ((dt (decode-time base-time)))
+    (encode-time (list 0 0 hour
+                       (+ (decoded-time-day dt) day-offset)
+                       (decoded-time-month dt)
+                       (decoded-time-year dt)
+                       nil -1 nil))))
+
 (ert-deftest decklet-calendar-integration/groups-due-and-overdue-cards ()
-  "Overdue cards fold into today; future cards bucket by review day."
+  "Overdue cards fold into today, and future cards bucket by review day."
   (decklet-test--with-temp-db
-    (let* ((now (current-time))
+    (let* ((decklet-day-rollover-hour 4)
+           (now (current-time))
            (day-start (decklet-day-start-time now))
            (today (decklet-calendar-test--cal-date day-start))
-           (in-two-days (time-add day-start (days-to-time 2)))
-           (future-date (decklet-calendar-test--cal-date in-two-days))
+           (day-plus-1 (decklet-calendar-test--cal-date
+                        (decklet-calendar-test--local-time day-start 1 12)))
+           (day-plus-2-pre-rollover
+            (decklet-calendar-test--local-time day-start 2 2))
+           (day-plus-2 (decklet-calendar-test--cal-date
+                        (decklet-calendar-test--local-time day-start 2 12)))
            (ts-added (decklet-test--ts (time-subtract now (seconds-to-time 7200))))
            (ts-last (decklet-test--ts (time-subtract now (seconds-to-time 1800))))
            (decklet-calendar-days-ahead 10)
@@ -41,16 +55,21 @@
       (decklet-test--add-card-meta
        "today-card" :added-date ts-added :last-review ts-last
        :due (decklet-test--ts (time-add day-start (seconds-to-time 3600))))
+      ;; 02:00 local on day+2 is before the 04:00 rollover, so it buckets into day+1.
+      (decklet-test--add-card-meta
+       "pre-rollover-card" :added-date ts-added :last-review ts-last
+       :due (decklet-test--ts day-plus-2-pre-rollover))
       (decklet-test--add-card-meta
        "future-card" :added-date ts-added :last-review ts-last
-       :due (decklet-test--ts (time-add in-two-days (seconds-to-time 3600))))
+       :due (decklet-test--ts (decklet-calendar-test--local-time day-start 2 5)))
       (decklet-test--add-card-meta
        "past-cutoff-card" :added-date ts-added :last-review ts-last
-       :due (decklet-test--ts (time-add day-start (days-to-time 30))))
-      (let ((counts (decklet-calendar--get-due-cards-by-date)))
+       :due (decklet-test--ts (decklet-calendar-test--local-time day-start 30 12)))
+      (let ((counts (decklet-calendar--due-counts-by-date)))
         (should (= 2 (gethash today counts)))
-        (should (= 1 (gethash future-date counts)))
-        (should (= 2 (hash-table-count counts)))))))
+        (should (= 1 (gethash day-plus-1 counts)))
+        (should (= 1 (gethash day-plus-2 counts)))
+        (should (= 3 (hash-table-count counts)))))))
 
 (provide 'decklet-calendar-integration-test)
 ;;; decklet-calendar-integration-test.el ends here

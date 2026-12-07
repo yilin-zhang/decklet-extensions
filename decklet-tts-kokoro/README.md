@@ -40,7 +40,7 @@ hf download hexgrad/Kokoro-82M \
   ;; Pop up the log during long commands. It still shows when a
   ;; command fails.
   ;; (decklet-tts-kokoro-display-log t)
-  ;; Pronunciation file and audio folder; relative names are inside
+  ;; Pronunciation file and audio folder. Relative names are inside
   ;; `decklet-directory'.
   ;; (decklet-tts-kokoro-manifest-file "audio/tts-kokoro/manifest.json")
   ;; (decklet-tts-kokoro-audio-directory "audio/tts-kokoro")

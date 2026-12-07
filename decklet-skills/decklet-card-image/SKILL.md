@@ -18,8 +18,8 @@ word's image.
 
 Use the image-generation capability available in the current harness. When the
 `imagegen` skill is available, follow its instructions. If no image-generation
-capability is available, explain that limitation and stop instead of silently
-substituting an unrelated external service.
+capability is available, explain that limitation and stop without substituting
+an unrelated external service.
 
 ## Workflow
 
@@ -29,7 +29,7 @@ substituting an unrelated external service.
 2. Check whether the word already has an image before replacing it. Do not
    overwrite an existing image without the user's approval.
 3. Choose one memorable subject or micro-scene:
-   - For a concrete noun, show the object clearly; show it in use when the
+   - For a concrete noun, show the object clearly, or show it in use when the
      action helps distinguish it.
    - For an adjective, verb, or abstract idea, translate the meaning into one
      observable human action or physical contrast. Avoid arbitrary symbols.
@@ -46,10 +46,11 @@ substituting an unrelated external service.
 
 ## Restyling an existing image
 
-Treat an existing or downloaded image as a semantic reference, not a layout to
-trace. Preserve the useful subject, action, and distinguishing features, but
-recompose them in the Decklet style. Do not reproduce identifiable people,
-logos, branded packaging, or distinctive copyrighted composition details.
+Use an existing or downloaded image only as a semantic reference. Preserve the
+useful subject, action, and distinguishing features, and recompose them in the
+Decklet style without tracing the original layout. Do not reproduce
+identifiable people, logos, branded packaging, or distinctive copyrighted
+composition details.
 
 ## Install into Decklet
 

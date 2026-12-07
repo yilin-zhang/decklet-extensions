@@ -118,11 +118,11 @@ strings describing why the profile is out of sync."
   (let ((dir (decklet-icloud--profile-directory)))
     (if (not (and (eq system-type 'darwin) (file-directory-p dir)))
         (cons nil nil)
-      (let (problems to-query)
+      (let (problems files-to-query)
         (dolist (file (list (decklet-db-file)
                             (decklet-review-log-file)))
           (cond
-           ((file-exists-p file) (push file to-query))
+           ((file-exists-p file) (push file files-to-query))
            ;; iCloud replaces an evicted file with a hidden placeholder.
            ((file-exists-p (expand-file-name
                             (concat "." (file-name-nondirectory file) ".icloud")
@@ -130,13 +130,13 @@ strings describing why the profile is out of sync."
             (push (format "%s is not downloaded" (file-name-nondirectory file))
                   problems)
             ;; Querying the real path starts the download.
-            (push file to-query))))
-        (let* ((paths (cons (directory-file-name (file-truename dir))
-                            (mapcar #'file-truename (nreverse to-query))))
-               (states (decklet-icloud--query paths)))
-          (if (not (gethash "ubiquitous" (car states)))
+            (push file files-to-query))))
+        (pcase-let* ((paths (cons (directory-file-name (file-truename dir))
+                                  (mapcar #'file-truename (nreverse files-to-query))))
+                     (`(,dir-state . ,file-states) (decklet-icloud--query paths)))
+          (if (not (gethash "ubiquitous" dir-state))
               (cons nil nil)
-            (dolist (state (cdr states))
+            (dolist (state file-states)
               (let ((name (file-name-nondirectory (gethash "path" state))))
                 (when (gethash "ubiquitous" state)
                   (cond

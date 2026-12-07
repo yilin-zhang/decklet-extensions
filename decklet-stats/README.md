@@ -30,7 +30,7 @@ day.
 | `S` | Show stats for the current card |
 | `C-c H` | Show the review heatmap |
 | `M-x decklet-stats-show` | Show stats for the selected text, the current card or a word you type |
-| `M-x decklet-stats-heatmap` | Show the heatmap; a numeric prefix such as `C-u 12` sets the number of weeks |
+| `M-x decklet-stats-heatmap` | Show the heatmap (a numeric prefix such as `C-u 12` sets the number of weeks) |
 
 Per-word sample output:
 

@@ -17,10 +17,10 @@ with another player.
        :lisp-dir "decklet-audio"
        :rev :newest)
   :custom
-  ;; Seconds without playback before mpv stops; nil keeps it running
+  ;; Seconds without playback before mpv stops. nil keeps it running
   ;; until review and edit close.
   ;; (decklet-audio-mpv-idle-timeout 60)
-  ;; Function that plays one file; replace it to use another player.
+  ;; Function that plays one file. Replace it to use another player.
   ;; (decklet-audio-player-function #'decklet-audio-mpv-player)
   :commands (decklet-audio-play-file decklet-audio-stop-daemon)
   :hook ((decklet-review-mode . decklet-audio-mode)

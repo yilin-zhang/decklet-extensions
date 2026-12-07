@@ -37,7 +37,7 @@ Audio:    <decklet>/audio/tts-kokoro/
 Model:    ~/Models/Kokoro-82M/
 ```
 
-Read the active Elisp values with `emacsclient`; never use `emacs`:
+Read the active Elisp values with `emacsclient` (never `emacs`):
 
 ```elisp
 (progn
@@ -63,9 +63,9 @@ uv run --no-sync --offline decklet-tts-kokoro scan \
 
 Each row includes card ID, word, hint, back, prior record, and one reason:
 
-- `missing-audio`: pronunciation is valid; do not re-resolve it.
+- `missing-audio`: pronunciation is valid, so do not re-resolve it.
 - `missing-manifest`: resolve the pronunciation.
-- `stale`: the word changed; resolve it from scratch.
+- `stale`: the word changed, so resolve it from scratch.
 
 Report counts before changing the manifest.
 
@@ -137,11 +137,11 @@ uv run --no-sync --offline decklet-tts-kokoro set-batch \
 
 Do not write low-confidence guesses. Collect unresolved cards with:
 
-- card ID and word;
-- possible readings;
-- the card context that creates the ambiguity;
-- evidence checked;
-- one short question for the user.
+- card ID and word
+- possible readings
+- the card context that creates the ambiguity
+- evidence checked
+- one short question for the user
 
 Pause before generation if unresolved cards remain.
 
@@ -173,11 +173,12 @@ remaining unreviewed readings.
 
 Run `scan` again. Report:
 
-- records resolved;
-- MP3 files generated;
-- valid records still missing audio;
-- unresolved cards awaiting review;
-- any generation failures.
+- records resolved
+- MP3 files generated
+- valid records still missing audio
+- unresolved cards awaiting review
+- any generation failures
 
 Never modify Decklet's SQLite schema. Never put voice, model path, speed, or
-device settings in `manifest.json`; those belong to Elisp configuration.
+device settings in `manifest.json`, because those belong in Elisp
+configuration.

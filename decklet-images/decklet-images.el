@@ -30,7 +30,6 @@
 (require 'ansi-color)
 (require 'cl-lib)
 (require 'seq)
-(require 'subr-x)
 (require 'url)
 
 (declare-function clear-image-cache "image.c" (&optional filter animation-cache))
@@ -140,15 +139,15 @@ after the replacement succeeds."
          (target (decklet-images--target-path card-id ext))
          ;; Staging beside the target keeps `rename-file' an atomic swap
          ;; on one filesystem.
-         (tmp (concat (make-temp-name
-                       (expand-file-name ".decklet-images-tmp-" dir))
-                      "." ext)))
+         (staging-path (concat (make-temp-name
+                                (expand-file-name ".decklet-images-tmp-" dir))
+                               "." ext)))
     (make-directory dir t)
     (unwind-protect
         (progn
-          (funcall writer tmp)
-          (rename-file tmp target t)
-          (setq tmp nil)
+          (funcall writer staging-path)
+          (rename-file staging-path target t)
+          (setq staging-path nil)
           ;; The image cache is keyed by the file name, so replacing an
           ;; image at the same path would otherwise keep showing the old
           ;; pixels until Emacs evicts that cache entry.
@@ -160,8 +159,8 @@ after the replacement succeeds."
           (decklet-fire-one-card-event 'decklet-cards-field-updated-functions
                                        :card-id card-id :field 'image)
           target)
-      (when tmp
-        (delete-file tmp)))))
+      (when staging-path
+        (delete-file staging-path)))))
 
 (defvar url-http-end-of-headers)
 (defvar url-http-response-status)
@@ -205,7 +204,7 @@ would otherwise be installed as the image."
    (t
     (message "Cancelled"))))
 
-(defun decklet-images--require-card (word)
+(defun decklet-images--require-card-id (word)
   "Return WORD's card id, or signal a `user-error' when it has no card."
   (decklet-with-db
     (or (decklet-get-card-id-by-word word)
@@ -220,7 +219,7 @@ An empty URL offers to delete the existing image."
          (url (or url
                   (read-string
                    (format "Image URL for \"%s\" (empty to delete): " word))))
-         (card-id (decklet-images--require-card word)))
+         (card-id (decklet-images--require-card-id word)))
     (cond
      ((string-empty-p url)
       (decklet-images--maybe-delete card-id word))
@@ -231,7 +230,7 @@ An empty URL offers to delete the existing image."
        card-id
        (decklet-images--extension (car (url-path-and-query
                                         (url-generic-parse-url url))))
-       (lambda (tmp) (decklet-images--download url tmp)))
+       (lambda (staging-path) (decklet-images--download url staging-path)))
       (message "Downloaded image for \"%s\"" word)))))
 
 ;;;###autoload
@@ -244,12 +243,12 @@ An empty FILE offers to delete the existing image."
                    (read-file-name
                     (format "Image file for \"%s\" (empty to delete): " word)
                     nil "" nil)))
-         (card-id (decklet-images--require-card word)))
+         (card-id (decklet-images--require-card-id word)))
     (if (string-empty-p file)
         (decklet-images--maybe-delete card-id word)
       (decklet-images--stage-and-install
        card-id (decklet-images--extension file)
-       (lambda (tmp) (copy-file file tmp t)))
+       (lambda (staging-path) (copy-file file staging-path t)))
       (message "Saved image for \"%s\"" word))))
 
 ;; Popup display
@@ -276,27 +275,24 @@ The image is scaled to fit inside `decklet-images-popup-padding'
 characters of margin.  Do nothing when BUFFER is not shown."
   (when-let* ((window (or window (get-buffer-window buffer))))
     (with-current-buffer buffer
-      (pcase-let* ((win-w-px (window-pixel-width window))
+      (pcase-let* ((win-w-px (window-body-width window t))
                    (win-h-px (window-text-height window t))
-                   (pad-px-w (* decklet-images-popup-padding (frame-char-width)))
-                   (pad-px-h (* decklet-images-popup-padding
+                   (pad-w-px (* decklet-images-popup-padding (frame-char-width)))
+                   (pad-h-px (* decklet-images-popup-padding
                                 (default-line-height)))
-                   (max-w (max 1 (- win-w-px (* 2 pad-px-w))))
-                   (max-h (max 1 (- win-h-px (* 2 pad-px-h))))
+                   (max-w-px (max 1 (- win-w-px (* 2 pad-w-px))))
+                   (max-h-px (max 1 (- win-h-px (* 2 pad-h-px))))
                    (image (create-image decklet-images--current-path nil nil
-                                        :max-width max-w
-                                        :max-height max-h))
-                   (`(,image-width . ,image-height) (image-size image t))
-                   (image-lines (max 1 (ceiling image-height
-                                                (default-line-height))))
-                   (window-lines (window-text-height window))
-                   (left-pad (max 0 (/ (- win-w-px image-width) 2)))
-                   (top-pad (max 0 (/ (- window-lines image-lines) 2)))
+                                        :max-width max-w-px
+                                        :max-height max-h-px))
+                   (`(,image-w-px . ,image-h-px) (image-size image t))
+                   (left-pad-px (max 0 (/ (- win-w-px image-w-px) 2)))
+                   (top-pad-px (max 0 (/ (- win-h-px image-h-px) 2)))
                    (inhibit-read-only t))
         (erase-buffer)
-        (dotimes (_ top-pad)
-          (insert "\n"))
-        (insert (propertize " " 'display `(space :width (,left-pad))))
+        (when (> top-pad-px 0)
+          (insert (propertize " " 'display `(space :height (,top-pad-px))) "\n"))
+        (insert (propertize " " 'display `(space :width (,left-pad-px))))
         (insert-image image)
         (goto-char (point-min))
         (setq decklet-images--last-window-pixels (cons win-w-px win-h-px))))))
@@ -305,7 +301,7 @@ characters of margin.  Do nothing when BUFFER is not shown."
   "Re-render the image when the window's pixel dimensions actually change.
 Installed buffer-locally on `decklet-images-view-mode' buffers."
   (when-let* ((window (get-buffer-window (current-buffer))))
-    (let ((dims (cons (window-pixel-width window)
+    (let ((dims (cons (window-body-width window t)
                       (window-text-height window t))))
       (unless (equal dims decklet-images--last-window-pixels)
         (decklet-images--render-centered (current-buffer) window)))))
@@ -318,7 +314,7 @@ In a non-graphic frame, or when WORD has no image, report it with
 `message'."
   (interactive)
   (let* ((word (or word (decklet-prompt-word "Show image for word: ")))
-         (card-id (decklet-images--require-card word))
+         (card-id (decklet-images--require-card-id word))
          (path (and (display-graphic-p) (decklet-images-card-file card-id))))
     (cond
      ((not (display-graphic-p))

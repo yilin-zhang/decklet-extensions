@@ -2,7 +2,7 @@
 
 Asks you to type the word before a
 [Decklet](https://github.com/yilin-zhang/decklet) card is revealed. The card
-is masked, you type the word, and then you grade it with `1`–`4` as usual. The
+is masked, you type the word, and then you grade it with `1`-`4` as usual. The
 prompt does not change scheduling or write to the review log.
 
 ## Setup
@@ -13,11 +13,11 @@ prompt does not change scheduling or write to the review log.
        :lisp-dir "decklet-cloze"
        :rev :newest)
   :custom
-  ;; Marker regexp; submatch 1 is an answer.
+  ;; Marker regexp whose submatch 1 is an answer.
   ;; (decklet-cloze-marker-regexp "\\*\\([^*\n]+\\)\\*")
   ;; Card eligibility function.
   ;; (decklet-cloze-predicate #'decklet-cloze-predicate-stability)
-  ;; Attempts before reveal; 0 is unlimited.
+  ;; Attempts before reveal, or 0 for unlimited.
   ;; (decklet-cloze-attempts 1)
   ;; Answer comparison function.
   ;; (decklet-cloze-compare-function #'decklet-cloze-default-compare)
@@ -37,9 +37,7 @@ use cloze on every marked card:
 (setopt decklet-cloze-predicate (lambda (_card) t))
 ```
 
-| Key or command | Description |
-|---|---|
-| `C` | Force cloze for the current card |
+Press `C` to force cloze for the current card.
 
 While a card is masked, its hint shows at once. Empty `RET` or `C-g` gives up.
 A wrong answer reveals the card unless attempts are left, and the echo area

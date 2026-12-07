@@ -96,7 +96,7 @@ A date with fewer cards than the first uses level 1."
      ((< count high) 'decklet-calendar-level-3-face)
      (t 'decklet-calendar-level-4-face))))
 
-(defun decklet-calendar--get-due-cards-by-date ()
+(defun decklet-calendar--due-counts-by-date ()
   "Get a hash table mapping due dates to card counts.
 Dates follow the review day defined by `decklet-day-rollover-hour'."
   (let* ((due-counts (make-hash-table :test 'equal))
@@ -125,7 +125,7 @@ Dates follow the review day defined by `decklet-day-rollover-hour'."
                        AND last_review IS NOT NULL
                        AND due < ?;"
                    (list day-start-ts)))))
-    ;; Rows hold one YYYY-MM-DD local date each; calendar dates are
+    ;; Rows hold one YYYY-MM-DD local date each.  Calendar dates are
     ;; (MONTH DAY YEAR).
     (pcase-dolist (`(,date-string ,count) rows)
       (pcase-let ((`(,year ,month ,day)
@@ -149,35 +149,35 @@ Dates follow the review day defined by `decklet-day-rollover-hour'."
     decklet-calendar-level-4-face)
   "Faces this package marks calendar dates with.")
 
-(defun decklet-calendar--unmark-due-dates ()
-  "Remove only the due-date marks this package put on the calendar.
-`calendar-unmark' would also delete holiday and diary marks, and turn
-their marking off for later redraws, since it cannot tell them apart."
-  (when-let* ((buffer (get-buffer calendar-buffer)))
-    (with-current-buffer buffer
-      (dolist (overlay (overlays-in (point-min) (point-max)))
-        (when (memq (overlay-get overlay 'face) decklet-calendar--level-faces)
-          (delete-overlay overlay))))))
+(defun decklet-calendar--clear-cache ()
+  "Clear cached due-card counts when the database disconnects."
+  (clrhash decklet-calendar--due-counts))
 
-(defun decklet-calendar--mark-dates-with-due-cards ()
-  "Mark visible calendar dates with due cards."
-  ;; The calendar buffer sets `displayed-month' when generated.
-  (when (boundp 'displayed-month)
-    (maphash (lambda (date count)
-               (when (calendar-date-is-visible-p date)
-                 (calendar-mark-visible-date
-                  date (decklet-calendar--get-face-for-count count))))
-             decklet-calendar--due-counts)))
+(add-hook 'decklet-db-pre-disconnect-hook #'decklet-calendar--clear-cache)
 
 ;;;###autoload
 (defun decklet-calendar-mark-due-dates ()
   "Mark dates with due cards on the calendar."
   (interactive)
-  (setq decklet-calendar--due-counts (decklet-calendar--get-due-cards-by-date))
-  (decklet-calendar--unmark-due-dates)
-  (decklet-calendar--mark-dates-with-due-cards)
-  (when (called-interactively-p 'any)
-    (message "Marked dates with due cards")))
+  (let ((buffer (get-buffer calendar-buffer)))
+    (unless buffer
+      (when (called-interactively-p 'any)
+        (user-error "Calendar buffer is not open")))
+    (when buffer
+      (setq decklet-calendar--due-counts (decklet-calendar--due-counts-by-date))
+      (with-current-buffer buffer
+        ;; Remove only this package's overlays so holiday and diary marks stay.
+        (dolist (overlay (overlays-in (point-min) (point-max)))
+          (when (memq (overlay-get overlay 'face) decklet-calendar--level-faces)
+            (delete-overlay overlay)))
+        (when (boundp 'displayed-month)
+          (maphash (lambda (date count)
+                     (when (calendar-date-is-visible-p date)
+                       (calendar-mark-visible-date
+                        date (decklet-calendar--get-face-for-count count))))
+                   decklet-calendar--due-counts)))
+      (when (called-interactively-p 'any)
+        (message "Marked dates with due cards")))))
 
 ;;;###autoload
 (defun decklet-calendar-show-due-count-at-date ()

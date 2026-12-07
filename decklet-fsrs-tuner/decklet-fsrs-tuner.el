@@ -112,32 +112,30 @@ when it is built, so a bad weight would break the first review."
 A missing FILE returns nil quietly.  A malformed file, a wrong
 number of weights or a weight out of bounds is reported, and
 nil is returned."
-  (condition-case err
-      (let* ((data (with-temp-buffer
+  (when-let* ((parsed
+               (condition-case err
+                   (with-temp-buffer
                      (insert-file-contents file)
                      (json-parse-buffer :object-type 'alist
-                                        :array-type 'array)))
-             (params (alist-get 'parameters data))
-             (oob (and (vectorp params)
-                       (= decklet-fsrs-tuner--parameter-count (length params))
-                       (decklet-fsrs-tuner--out-of-bounds params))))
-        (cond
-         ((not (and (vectorp params)
+                                        :array-type 'array))
+                 (file-missing nil)
+                 ((file-error json-error)
+                  (message "Decklet FSRS tuner: failed to parse %s: %s"
+                           file (error-message-string err))
+                  nil))))
+    (let ((params (and (listp parsed) (alist-get 'parameters parsed))))
+      (if (not (and (vectorp params)
                     (= decklet-fsrs-tuner--parameter-count (length params))))
-          (message "Decklet FSRS tuner: %s does not hold %d parameters"
-                   file decklet-fsrs-tuner--parameter-count)
-          nil)
-         (oob
-          (pcase-let ((`(,index ,value ,lower ,upper) oob))
-            (message "Decklet FSRS tuner: parameter %d in %s is %S, outside [%s, %s]"
-                     index file value lower upper))
-          nil)
-         (t (cl-map 'vector #'float params))))
-    (file-missing nil)
-    (error
-     (message "Decklet FSRS tuner: failed to parse %s: %s"
-              file (error-message-string err))
-     nil)))
+          (progn
+            (message "Decklet FSRS tuner: %s does not hold %d parameters"
+                     file decklet-fsrs-tuner--parameter-count)
+            nil)
+        (if-let* ((oob (decklet-fsrs-tuner--out-of-bounds params)))
+            (pcase-let ((`(,index ,value ,lower ,upper) oob))
+              (message "Decklet FSRS tuner: parameter %d in %s is %S, outside [%s, %s]"
+                       index file value lower upper)
+              nil)
+          (cl-map 'vector #'float params))))))
 
 ;;;###autoload
 (defun decklet-fsrs-tuner-apply ()
@@ -176,13 +174,13 @@ On success, offer to apply the new parameters immediately."
   (let* ((default-directory (file-name-as-directory
                              (expand-file-name decklet-fsrs-tuner-project-directory)))
          (buffer (get-buffer-create decklet-fsrs-tuner--run-buffer-name))
-         (active (get-process "decklet-fsrs-tuner"))
+         (active-process (get-process "decklet-fsrs-tuner"))
          (args (list "run" decklet-fsrs-tuner-cli-name
                      "--log" (decklet-review-log-file)
                      "--output" (decklet-fsrs-tuner--output-file)
                      "--min-reviews" (number-to-string
                                       decklet-fsrs-tuner-min-reviews))))
-    (when (and active (process-live-p active))
+    (when (and active-process (process-live-p active-process))
       (user-error "Decklet FSRS tuner is already running"))
     (decklet-fsrs-tuner--append-log
      (format "Start: %s %s" decklet-fsrs-tuner-command (string-join args " ")))

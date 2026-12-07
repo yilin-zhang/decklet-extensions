@@ -146,14 +146,13 @@ date first."
 
 (defun decklet-audit--format-due (due)
   "Format DUE timestamp for the audit status line."
-  (when due
-    (let ((days (decklet-audit--days-until due)))
-      (if (<= days 0)
-          (concat (decklet-audit--dim "due ")
-                  (propertize "today" 'face 'decklet-audit-due-face))
-        (concat (decklet-audit--dim "due in ")
-                (propertize (decklet-audit--format-days days)
-                            'face 'decklet-audit-due-face))))))
+  (let ((days (decklet-audit--days-until due)))
+    (if (<= days 0)
+        (concat (decklet-audit--dim "due ")
+                (propertize "today" 'face 'decklet-audit-due-face))
+      (concat (decklet-audit--dim "due in ")
+              (propertize (decklet-audit--format-days days)
+                          'face 'decklet-audit-due-face)))))
 
 (defun decklet-audit--component-title ()
   "Return the audit mode header line."
@@ -161,46 +160,44 @@ date first."
 
 (defun decklet-audit--component-status ()
   "Return progress and scheduling dates for the current audit card."
-  (when decklet-current-card-id
-    (let* ((pos (1+ (seq-position decklet-audit--card-ids
-                                  decklet-current-card-id)))
-           (meta (decklet-get-card-meta decklet-current-card-id)))
-      (string-join
-       (delq nil
-             (list
-              (concat
-               (propertize (number-to-string pos)
-                           'face 'decklet-review-counter-reviewed-face)
-               (format "/%d" (length decklet-audit--card-ids)))
-              (and meta (decklet-audit--format-last-review
-                         (decklet-card-meta-last-review meta)))
-              (and meta (decklet-audit--format-due
-                         (decklet-card-meta-due meta)))))
-       (decklet-audit--dim " / ")))))
+  (let* ((pos (1+ (seq-position decklet-audit--card-ids
+                                decklet-current-card-id)))
+         (meta (decklet-get-card-meta decklet-current-card-id)))
+    (string-join
+     (delq nil
+           (list
+            (concat
+             (propertize (number-to-string pos)
+                         'face 'decklet-review-counter-reviewed-face)
+             (format "/%d" (length decklet-audit--card-ids)))
+            (decklet-audit--format-last-review
+             (decklet-card-meta-last-review meta))
+            (decklet-audit--format-due
+             (decklet-card-meta-due meta))))
+     (decklet-audit--dim " / "))))
 
-(defun decklet-audit--make-option (command label decision current)
+(defun decklet-audit--make-option (command label decision current-decision)
   "Return the action label for COMMAND and LABEL.
-Highlights LABEL when CURRENT equals DECISION."
+Highlights LABEL when CURRENT-DECISION equals DECISION."
   (concat (when (where-is-internal command (list decklet-audit-mode-map))
             (concat (substitute-command-keys
                      (format "\\<decklet-audit-mode-map>\\[%s]" command))
                     " "))
-          (if (eq current decision)
+          (if (eq current-decision decision)
               (propertize label 'face 'decklet-review-undo-highlight-face)
             label)))
 
 (defun decklet-audit--component-actions ()
   "Return the audit action bar."
-  (let ((current (and decklet-current-card-id
-                      (gethash decklet-current-card-id
-                               decklet-audit--decisions))))
+  (let ((current-decision (gethash decklet-current-card-id
+                                   decklet-audit--decisions)))
     (string-join
      (list (decklet-audit--make-option
-            'decklet-audit-forget "Forget" 'forget current)
+            'decklet-audit-forget "Forget" 'forget current-decision)
            (decklet-audit--make-option
-            'decklet-audit-archive "Archive" 'archive current)
+            'decklet-audit-archive "Archive" 'archive current-decision)
            (decklet-audit--make-option
-            'decklet-audit-keep "Keep" 'keep current))
+            'decklet-audit-keep "Keep" 'keep current-decision))
      "   ")))
 
 (defconst decklet-audit--fixed-components
@@ -220,8 +217,6 @@ Highlights LABEL when CURRENT equals DECISION."
 
 (defun decklet-audit--mark (decision)
   "Mark the current card with DECISION and move to the next card."
-  (unless decklet-current-card-id
-    (user-error "No word to audit"))
   (let ((word (decklet-get-card-word decklet-current-card-id)))
     (puthash decklet-current-card-id decision decklet-audit--decisions)
     (message "Marked \"%s\" as (%s)" word
@@ -245,30 +240,31 @@ Highlights LABEL when CURRENT equals DECISION."
 
 (defun decklet-audit--on-quit ()
   "Prompt to apply pending audit decisions when the audit buffer closes."
-  (let (forgotten archived kept)
+  (let (forgotten-ids archived-ids kept-ids)
     (decklet-with-db
       (dolist (id decklet-audit--card-ids)
         (when (decklet-get-card-word id)
           (pcase (gethash id decklet-audit--decisions)
-            ('forget (push id forgotten))
-            ('archive (push id archived))
-            ('keep (push id kept)))))
-      (setq forgotten (nreverse forgotten)
-            archived (nreverse archived))
-      (when (or forgotten archived)
+            ('forget (push id forgotten-ids))
+            ('archive (push id archived-ids))
+            ('keep (push id kept-ids)))))
+      (setq forgotten-ids (nreverse forgotten-ids)
+            archived-ids (nreverse archived-ids))
+      (when (or forgotten-ids archived-ids)
         (if (condition-case nil
                 (y-or-n-p
                  (format "Apply audit (%d forget, %d archive, %d keep)? "
-                         (length forgotten) (length archived)
-                         (length kept)))
+                         (length forgotten-ids) (length archived-ids)
+                         (length kept-ids)))
               (quit nil))
             (progn
-              (dolist (id forgotten) (decklet-rate-card id 1))
-              (dolist (id archived) (decklet-archive-card id))
+              (decklet-with-batched-events
+                (dolist (id forgotten-ids) (decklet-rate-card id 1))
+                (dolist (id archived-ids) (decklet-archive-card id)))
               (message "Audit applied: %d forgotten, %d archived"
-                       (length forgotten) (length archived)))
+                       (length forgotten-ids) (length archived-ids)))
           (message "Audit discarded (%d forget, %d archive)"
-                   (length forgotten) (length archived)))))))
+                   (length forgotten-ids) (length archived-ids)))))))
 
 ;; Minor mode and entry point
 

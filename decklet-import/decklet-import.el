@@ -53,12 +53,6 @@ Usage lines are inserted into batch import buffers as lines starting with
 (defvar decklet-import-kobo-buffer-name "*Decklet Import Kobo*"
   "Buffer name for Kobo vocab import.")
 
-(defun decklet-import--ensure-sqlite ()
-  "Ensure sqlite command is available."
-  (unless (executable-find decklet-import-sqlite-command)
-    (user-error "%s command not found.  Please install SQLite3"
-                decklet-import-sqlite-command)))
-
 (defun decklet-import--sqlite-call (db-file sql context)
   "Run SQL against DB-FILE and return command output.
 CONTEXT is used as the error message prefix when command execution fails."
@@ -72,10 +66,12 @@ CONTEXT is used as the error message prefix when command execution fails."
   (let ((path (expand-file-name db-file)))
     (unless (file-exists-p path)
       (user-error "Database file does not exist: %s" path))
-    (decklet-import--ensure-sqlite)
+    (unless (executable-find decklet-import-sqlite-command)
+      (user-error "%s command not found.  Please install SQLite3"
+                  decklet-import-sqlite-command))
     path))
 
-(defun decklet-import-kindle--read-rows (db-file)
+(defun decklet-import--kindle-read-rows (db-file)
   "Return Kindle rows as (STEM WORD USAGE) lists from DB-FILE."
   (let* ((sql
           (concat
@@ -86,18 +82,18 @@ CONTEXT is used as the error message prefix when command execution fails."
            "FROM WORDS "
            "LEFT JOIN LOOKUPS ON LOOKUPS.word_key = WORDS.id "
            "ORDER BY WORDS.rowid, LOOKUPS.rowid;"))
-         (raw (decklet-import--sqlite-call db-file sql "Failed to query database")))
+         (raw-output (decklet-import--sqlite-call db-file sql "Failed to query database")))
     (mapcar (lambda (line)
-              ;; Fields are joined with char(31) in the SQL above; some
+              ;; Fields are joined with char(31) in the SQL above.  Some
               ;; sqlite3 builds print it raw, others as caret notation
               ;; ("^_"), so split on either form.
               (pcase-let ((`(,stem ,word . ,usage)
                            (split-string line "\\(?:\x1f\\|\\^_\\)" nil
                                          "[ \t\r]+")))
                 (list stem word (string-join usage ""))))
-            (split-string raw "\n" t))))
+            (split-string raw-output "\n" t))))
 
-(defun decklet-import-kindle--rows->batch-lines (rows)
+(defun decklet-import--kindle-rows->batch-lines (rows)
   "Build batch buffer lines from Kindle ROWS.
 ROWS should be a list of (STEM WORD USAGE)."
   ;; Keep the order stable.  The first time a stem is seen decides where
@@ -113,7 +109,7 @@ ROWS should be a list of (STEM WORD USAGE)."
         (when (and decklet-import-kindle-usage
                    (not (string-empty-p usage)))
           ;; Wrap WORD in asterisks.  A word written in lowercase
-          ;; matches any case; otherwise its case must match exactly.
+          ;; matches any case.  Otherwise its case must match exactly.
           (let* ((case-fold-search (string= word (downcase word)))
                  (hint (replace-regexp-in-string
                         (format "\\b%s\\b" (regexp-quote word))
@@ -132,8 +128,8 @@ ROWS should be a list of (STEM WORD USAGE)."
   "Extract words from Kindle vocab DB-FILE and open a batch add buffer."
   (interactive "fKindle vocab.db file: ")
   (setq db-file (decklet-import--check-db db-file))
-  (let* ((lines (decklet-import-kindle--rows->batch-lines
-                 (decklet-import-kindle--read-rows db-file)))
+  (let* ((lines (decklet-import--kindle-rows->batch-lines
+                 (decklet-import--kindle-read-rows db-file)))
          (word-count (seq-count (lambda (line) (not (string-prefix-p "#" line))) lines))
          (message-prefix (format "Extracted %d unique words." word-count)))
     (decklet-batch-add-card
