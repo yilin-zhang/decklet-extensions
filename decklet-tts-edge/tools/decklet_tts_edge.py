@@ -82,6 +82,7 @@ async def list_voices() -> int:
 
 
 async def generate_one(*, word: str, text: str, out_path: Path, voice: str, rate: str, pitch: str, lead_in: str, retries: int, semaphore: asyncio.Semaphore) -> tuple[str, str | None]:
+    last_error: str | None = None
     async with semaphore:
         for attempt in range(retries + 1):
             temp_path: Path | None = None
@@ -101,13 +102,13 @@ async def generate_one(*, word: str, text: str, out_path: Path, voice: str, rate
                 temp_path = None
                 return word, None
             except Exception as exc:  # noqa: BLE001
-                if attempt >= retries:
-                    return word, str(exc)
-                await asyncio.sleep((2**attempt) + random.uniform(0.0, 0.4))
+                last_error = str(exc)
+                if attempt < retries:
+                    await asyncio.sleep((2**attempt) + random.uniform(0.0, 0.4))
             finally:
                 if temp_path is not None:
                     temp_path.unlink(missing_ok=True)
-    raise AssertionError("unreachable")
+    return word, last_error
 
 
 async def run(args: argparse.Namespace) -> int:
