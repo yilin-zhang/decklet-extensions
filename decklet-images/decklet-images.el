@@ -254,16 +254,6 @@ An empty FILE offers to delete the existing image."
 
 ;; Popup display
 
-(defun decklet-images-quit ()
-  "Close the Decklet image popup and kill its buffer."
-  (interactive nil decklet-images-view-mode)
-  (quit-window t))
-
-(defvar-keymap decklet-images-view-mode-map
-  :doc "Keymap for `decklet-images-view-mode'."
-  :parent special-mode-map
-  "q" #'decklet-images-quit)
-
 (defvar-local decklet-images--current-path nil
   "Absolute path of the image displayed in this view buffer.")
 
@@ -277,7 +267,8 @@ A resize to the same size skips the re-render.")
 (define-derived-mode decklet-images-view-mode special-mode "Decklet-Image"
   "Major mode for viewing a Decklet card image in a popup buffer."
   (buffer-disable-undo)
-  (setq-local cursor-type nil))
+  (setq-local cursor-type nil
+              quit-window-kill-buffer t))
 
 (defun decklet-images--render-centered (buffer &optional window)
   "Render `decklet-images--current-path' centered in BUFFER's WINDOW.

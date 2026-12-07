@@ -373,20 +373,11 @@ RATING-COUNT and VOIDED-COUNT are shown in the Reviews line."
         (move-overlay decklet-stats--padding-overlay (point-min) (point-min))
         (overlay-put decklet-stats--padding-overlay 'before-string pad)))))
 
-(defun decklet-stats-quit ()
-  "Close the Decklet stats popup and kill its buffer."
-  (interactive nil decklet-stats-view-mode)
-  (quit-window t))
-
-(defvar-keymap decklet-stats-view-mode-map
-  :doc "Keymap for `decklet-stats-view-mode'."
-  :parent special-mode-map
-  "q" #'decklet-stats-quit)
-
 (define-derived-mode decklet-stats-view-mode special-mode "Decklet-Stats"
   "Major mode for the Decklet Stats popup buffer."
   (setq-local truncate-lines t
-              fringes-outside-margins t)
+              fringes-outside-margins t
+              quit-window-kill-buffer t)
   (remove-overlays nil nil 'decklet-stats-padding t)
   (setq decklet-stats--padding-overlay (make-overlay (point-min) (point-min)))
   (overlay-put decklet-stats--padding-overlay 'decklet-stats-padding t)
