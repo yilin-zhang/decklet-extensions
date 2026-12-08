@@ -28,7 +28,6 @@
 (require 'cl-lib)
 (require 'parse-time)
 (require 'seq)
-(require 'subr-x)
 
 (require 'decklet)
 

@@ -27,7 +27,6 @@
 ;;; Code:
 
 (require 'seq)
-(require 'sqlite)
 (require 'subr-x)
 
 (require 'decklet)

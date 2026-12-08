@@ -32,7 +32,6 @@
 
 ;;; Code:
 
-(require 'subr-x)
 (require 'decklet)
 (require 'decklet-audio)
 

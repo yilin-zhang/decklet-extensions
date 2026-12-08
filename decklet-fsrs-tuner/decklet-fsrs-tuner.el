@@ -29,7 +29,6 @@
 
 (require 'cl-lib)
 (require 'fsrs)
-(require 'subr-x)
 
 (require 'decklet)
 
