@@ -25,10 +25,6 @@
 ;; `decklet-review-log-file', and `decklet-stats-heatmap' draws daily
 ;; review counts for the whole deck.  `decklet-stats-mode' binds `S'
 ;; and `C-c H'.
-;;
-;; History follows the card id, so it survives renames, and voided
-;; ratings are left out.  Lines that cannot belong to the card are
-;; skipped before JSON parsing, which keeps large logs fast.
 
 ;;; Code:
 
@@ -41,107 +37,58 @@
   "Per-word review history visualizer for Decklet."
   :group 'decklet)
 
+;;; Customization
+
 (defcustom decklet-stats-bar-width 20
   "Width in columns of the horizontal stability bar in the history table."
   :type 'natnum
   :group 'decklet-stats)
 
-(defconst decklet-stats--buffer-name "*Decklet Stats*")
-
-(defface decklet-stats-title-face
-  '((t :inherit outline-1))
-  "Face for the stats buffer title."
+(defcustom decklet-stats-heatmap-weeks 52
+  "Number of weeks shown by `decklet-stats-heatmap'."
+  :type 'integer
   :group 'decklet-stats)
 
-(defface decklet-stats-label-face
-  '((t :inherit default))
-  "Face for field labels."
+(defcustom decklet-stats-heatmap-thresholds '(50 100 150)
+  "Three ascending review counts dividing non-zero heatmap days into four levels."
+  :type '(list (integer :tag "low   <")
+               (integer :tag "mid   <")
+               (integer :tag "high  <"))
   :group 'decklet-stats)
 
-(defface decklet-stats-word-face
-  '((t :inherit decklet-color-word :weight bold))
-  "Face for the card word in the summary header."
-  :group 'decklet-stats)
-
-(defface decklet-stats-state-new-face
-  '((t :inherit decklet-color-state-new :weight bold))
-  "Face for the new-card state label."
-  :group 'decklet-stats)
-
-(defface decklet-stats-state-learning-face
-  '((t :inherit decklet-color-state-learning :weight bold))
-  "Face for the learning-card state label."
-  :group 'decklet-stats)
-
-(defface decklet-stats-state-review-face
-  '((t :inherit decklet-color-state-review :weight bold))
-  "Face for the review-card state label."
-  :group 'decklet-stats)
-
-(defface decklet-stats-stability-face
-  '((t :inherit font-lock-comment-face))
-  "Face for stability values."
-  :group 'decklet-stats)
-
-(defface decklet-stats-difficulty-face
-  '((t :inherit font-lock-comment-face))
-  "Face for difficulty values."
-  :group 'decklet-stats)
-
-(defface decklet-stats-last-review-face
-  '((t :inherit font-lock-comment-face))
-  "Face for last-review timestamps."
-  :group 'decklet-stats)
-
-(defface decklet-stats-due-face
-  '((t :inherit font-lock-comment-face))
-  "Face for due timestamps."
-  :group 'decklet-stats)
-
-(defface decklet-stats-card-id-face
-  '((t :inherit shadow))
-  "Face for the card id."
-  :group 'decklet-stats)
-
-(defface decklet-stats-section-face
-  '((t :weight bold))
-  "Face for section headers and the table column header."
-  :group 'decklet-stats)
+;;; Faces
 
 (defface decklet-stats-bar-face
   '((t :inherit ansi-color-green :background reset))
-  "Face for horizontal stability bars in the history table."
+  "Face for stability bars and active heatmap cells."
   :group 'decklet-stats)
 
 (defface decklet-stats-grade-1-face
   '((t :inherit ansi-color-magenta :background reset))
-  "Face for FSRS grade 1 (Again) in the stats popup.
-Resets background so only the foreground tracks the terminal palette."
+  "Face for FSRS grade 1 (Again)."
   :group 'decklet-stats)
 
 (defface decklet-stats-grade-2-face
   '((t :inherit ansi-color-red :background reset))
-  "Face for FSRS grade 2 (Hard) in the stats popup."
+  "Face for FSRS grade 2 (Hard)."
   :group 'decklet-stats)
 
 (defface decklet-stats-grade-3-face
   '((t :inherit ansi-color-yellow :background reset))
-  "Face for FSRS grade 3 (Good) in the stats popup."
+  "Face for FSRS grade 3 (Good)."
   :group 'decklet-stats)
 
 (defface decklet-stats-grade-4-face
   '((t :inherit ansi-color-green :background reset))
-  "Face for FSRS grade 4 (Easy) in the stats popup."
+  "Face for FSRS grade 4 (Easy)."
   :group 'decklet-stats)
 
-;; Log reading
+;;; Review log
 
 (defun decklet-stats--read-log (&optional card-id)
   "Parse the review log file into a list of plists, oldest first.
-When CARD-ID is non-nil, read only the lines that mention the card or
-are void events, since a void can target any card.  The result may
-still hold other events, so callers filter by kind and card.  Return
-nil when the file is missing, and skip malformed JSON lines."
+When CARD-ID is non-nil, pre-filter lines mentioning CARD-ID or voids.
+Return nil when the file is missing, and skip malformed JSON lines."
   (let* ((file (decklet-review-log-file))
          (events nil)
          (needles (if card-id
@@ -156,8 +103,6 @@ nil when the file is missing, and skip malformed JSON lines."
           (while (not (eobp))
             (let ((line (buffer-substring-no-properties
                          (line-beginning-position) (line-end-position))))
-              ;; Skip lines that cannot match before paying for a parse.
-              ;; Callers still check each event's kind and card.
               (when (seq-some (lambda (n) (string-search n line)) needles)
                 (condition-case nil
                     (push (json-parse-string line :object-type 'plist
@@ -169,7 +114,7 @@ nil when the file is missing, and skip malformed JSON lines."
     (nreverse events)))
 
 (defun decklet-stats--voided-ids (events)
-  "Return a hash table of record-ids that some void in EVENTS targets."
+  "Return a hash table of record ids targeted by void events in EVENTS."
   (let ((voided-ids (make-hash-table :test 'eql)))
     (dolist (ev events)
       (when (equal (plist-get ev :kind) "void")
@@ -177,10 +122,7 @@ nil when the file is missing, and skip malformed JSON lines."
     voided-ids))
 
 (defun decklet-stats--effective-ratings (events card-id)
-  "Return (RATINGS . VOIDED-COUNT) for CARD-ID from EVENTS, oldest first.
-RATINGS is the list of rated events for CARD-ID with voided records
-removed.  VOIDED-COUNT is how many of CARD-ID's rated records were
-voided."
+  "Return (RATINGS . VOIDED-COUNT) for CARD-ID from EVENTS, oldest first."
   (let ((voided-ids (decklet-stats--voided-ids events))
         (rated-events nil)
         (voided-count 0))
@@ -192,315 +134,127 @@ voided."
           (push ev rated-events))))
     (cons (nreverse rated-events) voided-count)))
 
-;; Bar helper
-
-(defconst decklet-stats--bar-eighths
-  ["" "▏" "▎" "▍" "▌" "▋" "▊" "▉"]
-  "Sub-character horizontal block glyphs for 0..7 eighths of a column.")
-
-(defun decklet-stats--bar (value max-value width)
-  "Render VALUE relative to MAX-VALUE as a horizontal bar up to WIDTH cols.
-Uses Unicode eighth-block characters for 8x horizontal resolution.
-Positive values below half an eighth still show a hairline bar."
-  (if (or (<= width 0) (<= max-value 0) (<= value 0))
-      ""
-    (let* ((ratio (min 1.0 (/ (float value) max-value)))
-           (eighths (max 1 (round (* width 8 ratio))))
-           (full (/ eighths 8))
-           (rem (% eighths 8)))
-      (concat (make-string full ?█)
-              (aref decklet-stats--bar-eighths rem)))))
-
-;; Rendering
-
-(defun decklet-stats--format-time (timestamp)
-  "Format TIMESTAMP as YYYY-MM-DD HH:MM, or \"—\" when TIMESTAMP is nil."
-  (if timestamp
-      (format-time-string "%Y-%m-%d %H:%M" (date-to-time timestamp))
-    "—"))
-
-(defun decklet-stats--grade-cell (grade)
-  "Return GRADE rendered with its semantic face."
-  (propertize (format "%d" grade)
-              'face (pcase grade
-                      (1 'decklet-stats-grade-1-face)
-                      (2 'decklet-stats-grade-2-face)
-                      (3 'decklet-stats-grade-3-face)
-                      (4 'decklet-stats-grade-4-face))))
-
-(defun decklet-stats--insert-field (label value)
-  "Insert a `LABEL: VALUE' line with semantic faces."
-  (insert (propertize (format "%-12s" label) 'face 'decklet-stats-label-face))
-  (insert value "\n"))
-
-(defun decklet-stats--insert-summary (word meta rating-count voided-count)
-  "Insert the summary header for WORD and META.
-RATING-COUNT and VOIDED-COUNT are shown in the Reviews line."
-  (let* ((effective-state (decklet-card-meta-effective-state meta))
-         (state-text (decklet-fsrs-state-string effective-state))
-         (state-face (pcase effective-state
-                       (:new 'decklet-stats-state-new-face)
-                       (:review 'decklet-stats-state-review-face)
-                       (_ 'decklet-stats-state-learning-face))))
-    (decklet-stats--insert-field
-     "Card ID:" (propertize (format "%s" (decklet-card-meta-card-id meta))
-                            'face 'decklet-stats-card-id-face))
-    (decklet-stats--insert-field
-     "Word:" (propertize word 'face 'decklet-stats-word-face))
-    (decklet-stats--insert-field
-     "State:" (propertize state-text 'face state-face))
-    (decklet-stats--insert-field
-     "Stability:" (format "%s    %s %s"
-                          (if-let* ((s (decklet-card-meta-stability meta)))
-                              (propertize (format "%.2f d" s)
-                                          'face 'decklet-stats-stability-face)
-                            (propertize "—" 'face 'decklet-stats-stability-face))
-                          (propertize "Difficulty:"
-                                      'face 'decklet-stats-label-face)
-                          (if-let* ((d (decklet-card-meta-difficulty meta)))
-                              (propertize (format "%.2f" d)
-                                          'face 'decklet-stats-difficulty-face)
-                            (propertize "—" 'face 'decklet-stats-difficulty-face))))
-    (decklet-stats--insert-field
-     "Last:" (propertize (decklet-stats--format-time
-                          (decklet-card-meta-last-review meta))
-                         'face 'decklet-stats-last-review-face))
-    (decklet-stats--insert-field
-     "Due:" (propertize (decklet-stats--format-time
-                         (decklet-card-meta-due meta))
-                        'face 'decklet-stats-due-face))
-    (decklet-stats--insert-field
-     "Reviews:" (concat (format "%d effective" rating-count)
-                        (if (> voided-count 0)
-                            (format " (%d voided)" voided-count)
-                          "")))))
-
-(defun decklet-stats--insert-history (ratings)
-  "Insert the grade timeline and per-review history table for RATINGS."
-  (let* ((max-stab (float (apply #'max
-                                 (mapcar (lambda (ev)
-                                           (plist-get ev :post_stability))
-                                         ratings))))
-         (bar-width decklet-stats-bar-width)
-         (stab-cells (mapcar (lambda (ev)
-                               (format "%5.2f→%5.2f"
-                                       (or (plist-get ev :pre_stability) 0)
-                                       (plist-get ev :post_stability)))
-                             ratings))
-         (stab-width (apply #'max (length "S (pre→post)")
-                            (mapcar #'length stab-cells)))
-         (header-fmt (format "%%-3s %%-16s %%-5s %%-7s %%-%ds %%-13s %%s" stab-width))
-         (row-fmt (format "%%-3d %%-16s %%-5s %%-7s %%-%ds %%-13s %%s\n" stab-width))
-         (header (format header-fmt
-                         "#" "When" "Grade" "Δdays"
-                         "S (pre→post)" "D (pre→post)" "Stability"))
-         (rule-len (+ (- (length header) (length "Stability"))
-                      (max (length "Stability") bar-width))))
-    (insert (propertize "Grades: " 'face 'decklet-stats-label-face))
-    (insert (mapconcat (lambda (ev)
-                         (decklet-stats--grade-cell (plist-get ev :grade)))
-                       ratings "")
-            "\n\n")
-    (insert (propertize header 'face 'decklet-stats-section-face) "\n")
-    (insert (propertize (make-string rule-len ?─) 'face 'shadow) "\n")
-    (cl-loop for ev in ratings
-             for stab-cell in stab-cells
-             for i from 1
-             for post-s = (plist-get ev :post_stability)
-             for bar = (decklet-stats--bar post-s max-stab bar-width)
-             do
-             (insert
-              (format row-fmt
-                      i
-                      (propertize (decklet-stats--format-time (plist-get ev :t))
-                                  'face 'decklet-stats-last-review-face)
-                      (decklet-stats--grade-cell (plist-get ev :grade))
-                      (format "%.1f" (plist-get ev :elapsed_days))
-                      (propertize stab-cell 'face 'decklet-stats-stability-face)
-                      (propertize
-                       (format "%4.2f→%4.2f"
-                               (or (plist-get ev :pre_difficulty) 0)
-                               (plist-get ev :post_difficulty))
-                       'face 'decklet-stats-difficulty-face)
-                      (propertize bar 'face 'decklet-stats-bar-face))))))
-
-(defun decklet-stats--render (word meta ratings voided-count)
-  "Render the stats buffer for WORD/META using RATINGS and VOIDED-COUNT."
-  (let ((inhibit-read-only t))
-    (erase-buffer)
-    (decklet-stats--insert-summary word meta (length ratings) voided-count)
-    (insert "\n")
-    (if (null ratings)
-        (insert "No review history yet.\n")
-      (decklet-stats--insert-history ratings))
-    (goto-char (point-min))))
-
-;; Popup buffer mode
-
-(defvar-local decklet-stats--padding-overlay nil
-  "Overlay at `point-min' holding top padding lines for vertical centering.")
-
-(defun decklet-stats--content-dimensions ()
-  "Return (MAX-WIDTH . LINE-COUNT) of the current stats buffer."
-  (save-excursion
-    (goto-char (point-min))
-    (let ((max-width 0)
-          (lines 0))
-      (while (not (eobp))
-        (let ((w (string-width
-                  (buffer-substring-no-properties
-                   (line-beginning-position) (line-end-position)))))
-          (when (> w max-width)
-            (setq max-width w)))
-        (cl-incf lines)
-        (forward-line 1))
-      (cons max-width lines))))
-
-(defun decklet-stats--center-window (&optional window)
-  "Center the current stats buffer horizontally and vertically in WINDOW."
-  ;; `window-size-change-functions' passes a frame, so check `window-live-p'.
-  (when-let* ((win (if (window-live-p window)
-                       window
-                     (get-buffer-window (current-buffer) 'visible))))
-    (pcase-let* ((`(,left-margin . ,right-margin) (window-margins win))
-                 (total-cols (+ (window-body-width win)
-                                (or left-margin 0)
-                                (or right-margin 0)))
-                 (frame (window-frame win))
-                 (margin-cols
-                  (if (display-graphic-p frame)
-                      (let* ((char-w (frame-char-width frame))
-                             (total-px (+ (window-body-width win t)
-                                          (* (+ (or left-margin 0)
-                                                (or right-margin 0))
-                                             char-w)))
-                             (content-px (car (buffer-text-pixel-size
-                                               (current-buffer) nil t))))
-                        (max 0 (min (/ (- total-px content-px) (* 2 char-w))
-                                    (/ (- total-cols 2) 2))))
-                    (let ((content-w (car (decklet-stats--content-dimensions))))
-                      (max 0 (min (/ (- total-cols content-w) 2)
-                                  (/ (- total-cols 2) 2))))))
-                 (content-h (cdr (decklet-stats--content-dimensions)))
-                 (win-h (window-body-height win))
-                 (top-pad-lines (max 0 (/ (- win-h content-h) 2)))
-                 (pad (make-string top-pad-lines ?\n)))
-      (setq-local left-margin-width margin-cols
-                  right-margin-width margin-cols)
-      (set-window-margins win margin-cols margin-cols)
-      (move-overlay decklet-stats--padding-overlay (point-min) (point-min))
-      (overlay-put decklet-stats--padding-overlay 'before-string pad))))
-
-(define-derived-mode decklet-stats-view-mode special-mode "Decklet-Stats"
-  "Major mode for the Decklet Stats popup buffer."
-  (setq-local truncate-lines t
-              fringes-outside-margins t
-              quit-window-kill-buffer t)
-  (remove-overlays nil nil 'decklet-stats-padding t)
-  (setq decklet-stats--padding-overlay (make-overlay (point-min) (point-min)))
-  (overlay-put decklet-stats--padding-overlay 'decklet-stats-padding t)
-  (add-hook 'window-configuration-change-hook
-            #'decklet-stats--center-window nil t)
-  (add-hook 'text-scale-mode-hook
-            #'decklet-stats--center-window nil t)
-  (add-hook 'window-size-change-functions
-            #'decklet-stats--center-window nil t))
-
-;; Entry point
-
-;;;###autoload
-(defun decklet-stats-show (&optional word)
-  "Show a review-history popup for WORD.
-Interactively, resolve WORD via `decklet-prompt-word' so the
-command works from review, edit, or anywhere by prompting.
-Selects the popup window so `q' immediately kills the buffer."
-  (interactive (list (decklet-prompt-word "Stats for word: ")))
-  (decklet-with-db
-    (let ((card-id (decklet-get-card-id-by-word word)))
-      (unless card-id
-        (user-error "No Decklet card for \"%s\"" word))
-      (pcase-let* ((meta (decklet-get-card-meta card-id))
-                   (events (decklet-stats--read-log card-id))
-                   (`(,ratings . ,voided-count)
-                    (decklet-stats--effective-ratings events card-id))
-                   (buffer (get-buffer-create decklet-stats--buffer-name)))
-        (with-current-buffer buffer
-          (decklet-stats-view-mode)
-          (setq-local revert-buffer-function
-                      (lambda (_ignore-auto _noconfirm)
-                        (decklet-stats-show word)))
-          (decklet-stats--render word meta ratings voided-count))
-        (let ((win (pop-to-buffer buffer)))
-          (with-current-buffer buffer
-            (decklet-stats--center-window win)))))))
-
-;; Heatmap
-
-(defcustom decklet-stats-heatmap-weeks 52
-  "Number of weeks shown by `decklet-stats-heatmap'."
-  :type 'integer
-  :group 'decklet-stats)
-
-(defcustom decklet-stats-heatmap-thresholds '(50 100 150)
-  "Three ascending review counts that set the heatmap shades.
-A day below the first gets ░, below the second ▒, below the third
-▓, and anything more █.  A day with no reviews shows a gray ·."
-  :type '(list (integer :tag "low   <")
-               (integer :tag "mid   <")
-               (integer :tag "high  <"))
-  :group 'decklet-stats)
-
-(defconst decklet-stats--heatmap-buffer-name "*Decklet Heatmap*")
-
-(defface decklet-stats-heatmap-zero-face
-  '((t :inherit shadow))
-  "Face for heatmap cells on days with no reviews."
-  :group 'decklet-stats)
-
-(defface decklet-stats-heatmap-bar-face
-  '((t :inherit ansi-color-green :background reset))
-  "Face for heatmap cells on days with reviews.
-The shade of the block glyph shows how many."
-  :group 'decklet-stats)
-
-(defconst decklet-stats--heatmap-cells
-  '((:zero ?· . decklet-stats-heatmap-zero-face)
-    (:low  ?░ . decklet-stats-heatmap-bar-face)
-    (:mid  ?▒ . decklet-stats-heatmap-bar-face)
-    (:high ?▓ . decklet-stats-heatmap-bar-face)
-    (:max  ?█ . decklet-stats-heatmap-bar-face))
-  "Per-bucket glyph and face, entry shape `(KEY GLYPH . FACE)'.
-Activity glyphs are the shade-block family (`░▒▓█') under a
-single green face.  `·' under the shadow face marks zero-review
-days so they read as distinct from light activity.")
-
 (defun decklet-stats--review-counts-by-date (events)
-  "Return a hash of date-string to count for effective rated EVENTS.
-Voided ratings are skipped to match `decklet-stats--effective-ratings'."
+  "Return a hash of review-day date string to count for effective EVENTS."
   (let ((voided-ids (decklet-stats--voided-ids events))
         (counts (make-hash-table :test 'equal)))
     (dolist (ev events)
       (when (and (equal (plist-get ev :kind) "rated")
                  (not (gethash (plist-get ev :id) voided-ids)))
-        ;; Count by review day, so late-night reviews land on the day
-        ;; scheduling assigns them to.
         (let ((key (format-time-string
                     "%Y-%m-%d"
                     (decklet-day-start-time (date-to-time (plist-get ev :t))))))
           (cl-incf (gethash key counts 0)))))
     counts))
 
-(defun decklet-stats--heatmap-bucket (count)
-  "Return the bucket keyword for COUNT.
-Zero is its own bucket so no-review days read as gray.  Non-zero
-days split by `decklet-stats-heatmap-thresholds'."
-  (pcase-let ((`(,low ,mid ,high) decklet-stats-heatmap-thresholds))
-    (cond
-     ((= count 0) :zero)
-     ((< count low) :low)
-     ((< count mid) :mid)
-     ((< count high) :high)
-     (t :max))))
+;;; Per-word history
+
+(defun decklet-stats--bar (value max-value width)
+  "Render VALUE relative to MAX-VALUE as a bar up to WIDTH columns."
+  (if (or (<= width 0) (<= max-value 0) (<= value 0))
+      ""
+    (let* ((eighths-glyphs ["" "▏" "▎" "▍" "▌" "▋" "▊" "▉"])
+           (ratio (min 1.0 (/ (float value) max-value)))
+           (eighths (max 1 (round (* width 8 ratio)))))
+      (concat (make-string (/ eighths 8) ?█)
+              (aref eighths-glyphs (% eighths 8))))))
+
+(defun decklet-stats--format-time (timestamp)
+  "Format TIMESTAMP as YYYY-MM-DD HH:MM, or \"—\" when nil."
+  (if timestamp
+      (format-time-string "%Y-%m-%d %H:%M" (date-to-time timestamp))
+    "—"))
+
+(defun decklet-stats--grade-cell (grade)
+  "Return GRADE rendered with its grade face."
+  (propertize (number-to-string grade)
+              'face (pcase grade
+                      (1 'decklet-stats-grade-1-face)
+                      (2 'decklet-stats-grade-2-face)
+                      (3 'decklet-stats-grade-3-face)
+                      (4 'decklet-stats-grade-4-face))))
+
+(defun decklet-stats--insert-summary (word meta rating-count voided-count)
+  "Insert the summary header for WORD and META.
+Shows RATING-COUNT effective ratings and VOIDED-COUNT voids."
+  (let* ((state (decklet-card-meta-effective-state meta))
+         (state-face (pcase state
+                       (:new '(decklet-color-state-new bold))
+                       (:review '(decklet-color-state-review bold))
+                       (_ '(decklet-color-state-learning bold))))
+         (stab (decklet-card-meta-stability meta))
+         (diff (decklet-card-meta-difficulty meta))
+         (stab-str (propertize (if stab (format "%.2f d" stab) "—")
+                               'face 'font-lock-comment-face))
+         (diff-str (propertize (if diff (format "%.2f" diff) "—")
+                               'face 'font-lock-comment-face))
+         (last-str (decklet-stats--format-time (decklet-card-meta-last-review meta)))
+         (due-str (decklet-stats--format-time (decklet-card-meta-due meta)))
+         (reviews-str (if (> voided-count 0)
+                          (format "%d effective (%d voided)" rating-count voided-count)
+                        (format "%d effective" rating-count))))
+    (insert
+     (format "%-12s%s\n" "Card ID:"
+             (propertize (format "%s" (decklet-card-meta-card-id meta)) 'face 'shadow))
+     (format "%-12s%s\n" "Word:"
+             (propertize word 'face '(decklet-color-word bold)))
+     (format "%-12s%s\n" "State:"
+             (propertize (decklet-fsrs-state-string state) 'face state-face))
+     (format "%-12s%s    Difficulty: %s\n" "Stability:" stab-str diff-str)
+     (format "%-12s%s\n" "Last:"
+             (propertize last-str 'face 'font-lock-comment-face))
+     (format "%-12s%s\n" "Due:"
+             (propertize due-str 'face 'font-lock-comment-face))
+     (format "%-12s%s\n" "Reviews:" reviews-str))))
+
+(defun decklet-stats--insert-history (ratings)
+  "Insert the grade timeline and per-review history table for RATINGS."
+  (let* ((max-stab (float (seq-max (mapcar (lambda (ev) (plist-get ev :post_stability))
+                                           ratings))))
+         (stab-cells (mapcar (lambda (ev)
+                               (format "%5.2f→%5.2f"
+                                       (or (plist-get ev :pre_stability) 0)
+                                       (plist-get ev :post_stability)))
+                             ratings))
+         (stab-width (seq-max (cons (length "S (pre→post)")
+                                    (mapcar #'length stab-cells))))
+         (header (format "%-3s %-16s %-5s %-7s %s %-13s %s"
+                         "#" "When" "Grade" "Δdays"
+                         (string-pad "S (pre→post)" stab-width)
+                         "D (pre→post)" "Stability"))
+         (rule-len (+ (- (length header) (length "Stability"))
+                      (max (length "Stability") decklet-stats-bar-width))))
+    ;; Compact grade strip
+    (insert "Grades: "
+            (mapconcat (lambda (ev) (decklet-stats--grade-cell (plist-get ev :grade)))
+                       ratings "")
+            "\n\n")
+    ;; Table header and rule
+    (insert (propertize header 'face 'bold) "\n"
+            (propertize (make-string rule-len ?─) 'face 'shadow) "\n")
+    ;; One row per effective review
+    (let ((index 0))
+      (dolist (ev ratings)
+        (setq index (1+ index))
+        (let* ((when-str (decklet-stats--format-time (plist-get ev :t)))
+               (grade-str (decklet-stats--grade-cell (plist-get ev :grade)))
+               (delta-str (format "%.1f" (plist-get ev :elapsed_days)))
+               (stab-str (string-pad (pop stab-cells) stab-width))
+               (diff-str (format "%4.2f→%4.2f"
+                                 (or (plist-get ev :pre_difficulty) 0)
+                                 (plist-get ev :post_difficulty)))
+               (bar (decklet-stats--bar (plist-get ev :post_stability)
+                                        max-stab decklet-stats-bar-width)))
+          (insert (format "%-3d %-16s %-5s %-7s %s %-13s %s\n"
+                          index
+                          (propertize when-str 'face 'font-lock-comment-face)
+                          grade-str
+                          delta-str
+                          (propertize stab-str 'face 'font-lock-comment-face)
+                          (propertize diff-str 'face 'font-lock-comment-face)
+                          (propertize bar 'face 'decklet-stats-bar-face))))))))
+
+;;; Review heatmap
 
 (defun decklet-stats--date-offset (time days)
   "Return noon on the local calendar date DAYS after TIME's date.
@@ -510,170 +264,188 @@ Stepping by calendar date avoids the 1-hour drift across DST changes."
                        (decoded-time-month dt) (decoded-time-year dt)
                        nil -1 nil))))
 
-(defun decklet-stats--heatmap-first-day (end-time weeks)
-  "Return the first grid day of a heatmap ending at END-TIME.
-The grid spans WEEKS columns, the last of which holds END-TIME."
-  (let ((weekday (mod (- (decoded-time-weekday (decode-time end-time))
-                         (or (bound-and-true-p calendar-week-start-day) 0))
-                      7)))
-    (decklet-stats--date-offset end-time (- (+ weekday (* 7 (- weeks 1)))))))
-
 (defun decklet-stats--heatmap-grid (end-time weeks counts)
   "Build the heatmap grid of WEEKS columns ending at END-TIME.
 COUNTS maps dates to review counts.  Return 7 rows starting at
 `calendar-week-start-day'.  Each cell is (DATE . COUNT), or nil for
 days after today."
-  (let* ((first-day (decklet-stats--heatmap-first-day end-time weeks))
+  (let* ((week-start (or (bound-and-true-p calendar-week-start-day) 0))
+         (days-into-week (mod (- (decoded-time-weekday (decode-time end-time))
+                                 week-start)
+                              7))
+         (span-days (+ (* 7 (1- weeks)) days-into-week))
+         (first-day (decklet-stats--date-offset end-time (- span-days)))
          (today (format-time-string "%Y-%m-%d" end-time))
          (rows (make-vector 7 nil)))
     (dotimes (col weeks)
       (dotimes (wd 7)
-        (let ((key (format-time-string
-                    "%Y-%m-%d"
-                    (decklet-stats--date-offset first-day (+ (* 7 col) wd)))))
-          (push (unless (string< today key)
-                  (cons key (gethash key counts 0)))
-                (aref rows wd)))))
+        (let* ((date (decklet-stats--date-offset first-day (+ (* 7 col) wd)))
+               (key (format-time-string "%Y-%m-%d" date))
+               (cell (unless (string< today key)
+                       (cons key (gethash key counts 0)))))
+          (push cell (aref rows wd)))))
     (mapcar #'nreverse rows)))
 
-(defun decklet-stats--heatmap-month-header (end-time weeks prefix-width)
-  "Return the month labels above the heatmap grid.
-END-TIME and WEEKS define the grid, and PREFIX-WIDTH is the width
-of the row labels.  Each month is labeled above the column holding
-its 1st."
-  (let* ((first-day (decklet-stats--heatmap-first-day end-time weeks))
-         ;; Leave room for a 3-character label in the last column.
-         (row (make-string (+ weeks 3) ?\s))
-         (prev-month nil)
-         ;; Next column where a label fits without overwriting the previous one.
-         (next-free 0)
-         (total-days (* 7 weeks)))
-    (dotimes (i total-days)
-      (let* ((day-time (decklet-stats--date-offset first-day i))
-             (month (format-time-string "%m" day-time))
-             (col (/ i 7)))
-        (when (and (not (equal month prev-month))
-                   (>= col next-free))
-          (let ((name (format-time-string "%b" day-time)))
-            (dotimes (j (min 3 (length name)))
-              (aset row (+ col j) (aref name j)))
-            (setq next-free (+ col 4))))
-        (setq prev-month month)))
-    (concat (make-string prefix-width ?\s)
-            (string-trim-right row))))
-
-(defun decklet-stats--heatmap-weekday-labels ()
-  "Return 7 weekday abbreviations aligned with the grid rows.
-Honors `calendar-week-start-day' so the first label matches the
-first grid row."
-  (let ((start (or (bound-and-true-p calendar-week-start-day) 0))
-        ;; 2024-01-07 is a Sunday in every timezone we care about.
-        (sunday (date-to-time "2024-01-07T12:00:00Z")))
-    (mapcar (lambda (i)
-              (format-time-string
-               "%a"
-               (time-add sunday (days-to-time (mod (+ start i) 7)))))
-            (number-sequence 0 6))))
-
-(defun decklet-stats--heatmap-range-label (bucket)
-  "Return the count-range label string for BUCKET.
-Derived from `decklet-stats-heatmap-thresholds' so the legend always
-matches the active bucketing."
+(defun decklet-stats--heatmap-cell (count)
+  "Return (GLYPH . FACE) for a heatmap day with COUNT reviews."
   (pcase-let ((`(,low ,mid ,high) decklet-stats-heatmap-thresholds))
-    (cl-labels ((range (lo hi)
-                  (if (= (1+ lo) hi)
-                      (number-to-string lo)
-                    (format "%d-%d" lo (1- hi)))))
-      (pcase bucket
-        (:zero "0")
-        (:low  (range 1 low))
-        (:mid  (range low mid))
-        (:high (range mid high))
-        (:max  (format "%d+" high))))))
+    (cond
+     ((= count 0) '(?· . shadow))
+     ((< count low) '(?░ . decklet-stats-bar-face))
+     ((< count mid) '(?▒ . decklet-stats-bar-face))
+     ((< count high) '(?▓ . decklet-stats-bar-face))
+     (t '(?█ . decklet-stats-bar-face)))))
+
+(defun decklet-stats--heatmap-month-header (rows)
+  "Return the month labels aligned over heatmap grid ROWS."
+  (let* ((months ["Jan" "Feb" "Mar" "Apr" "May" "Jun"
+                  "Jul" "Aug" "Sep" "Oct" "Nov" "Dec"])
+         (ncols (length (car rows)))
+         (line (make-string (+ 4 ncols 3) ?\s))
+         (prev-month nil)
+         (next-free 0))
+    (dotimes (col ncols)
+      ;; Column 0 uses the week's first date.  Later columns use its last date
+      ;; so each month label sits over the week containing the 1st.
+      (let* ((dates (delq nil (mapcar (lambda (row) (car (nth col row))) rows)))
+             (date (if (= col 0) (car dates) (car (last dates))))
+             (month (and date (string-to-number (substring date 5 7)))))
+        (when (and month (not (eql month prev-month)) (>= col next-free))
+          (store-substring line (+ 4 col) (aref months (1- month)))
+          ;; Leave 3 chars for the month name plus 1 space before the next label.
+          (setq next-free (+ col 4)))
+        (setq prev-month month)))
+    (string-trim-right line)))
+
+(defun decklet-stats--heatmap-legend ()
+  "Return the legend string matching `decklet-stats-heatmap-thresholds'."
+  (pcase-let ((`(,low ,mid ,high) decklet-stats-heatmap-thresholds))
+    (cl-flet ((item (glyph face label)
+                (concat (propertize glyph 'face face) " " label))
+              (range (lo hi)
+                (if (= (1+ lo) hi)
+                    (number-to-string lo)
+                  (format "%d-%d" lo (1- hi)))))
+      (string-join
+       (list (item "·" 'shadow "0")
+             (item "░" 'decklet-stats-bar-face (range 1 low))
+             (item "▒" 'decklet-stats-bar-face (range low mid))
+             (item "▓" 'decklet-stats-bar-face (range mid high))
+             (item "█" 'decklet-stats-bar-face (format "%d+" high)))
+       "  "))))
+
+(defun decklet-stats--insert-heatmap-cell (cell)
+  "Insert one heatmap CELL, where CELL is (DATE . COUNT) or nil."
+  (if (null cell)
+      (insert " ")
+    (pcase-let* ((`(,date . ,count) cell)
+                 (`(,glyph . ,face) (decklet-stats--heatmap-cell count))
+                 (tip (format "%s — %d review%s"
+                              date count (if (= count 1) "" "s"))))
+      (insert (propertize (string glyph) 'face face 'help-echo tip)))))
 
 (defun decklet-stats--render-heatmap (events weeks)
   "Render the global heatmap from EVENTS spanning WEEKS columns."
   (let* ((counts (decklet-stats--review-counts-by-date events))
          (end-time (decklet-day-start-time))
          (rows (decklet-stats--heatmap-grid end-time weeks counts))
-         (labels (decklet-stats--heatmap-weekday-labels))
-         (label-width (apply #'max (mapcar #'length labels)))
-         (prefix-width (+ label-width 1))
-         (prefix-fmt (format "%%-%ds " label-width))
-         (prefixes (mapcar (lambda (l) (format prefix-fmt l)) labels))
-         (inhibit-read-only t))
-    (erase-buffer)
-    (insert (propertize "Decklet review heatmap\n"
-                        'face 'decklet-stats-title-face))
-    (insert (format "Last %d week%s ending %s\n\n"
+         (week-start (or (bound-and-true-p calendar-week-start-day) 0))
+         (weekdays ["Sun" "Mon" "Tue" "Wed" "Thu" "Fri" "Sat"])
+         (total-reviews 0)
+         (active-days 0)
+         (peak-count 0)
+         (peak-date nil))
+    ;; Title and month header
+    (insert (propertize "Decklet review heatmap\n" 'face 'outline-1)
+            (format "Last %d week%s ending %s\n\n"
                     weeks (if (= weeks 1) "" "s")
-                    (format-time-string "%Y-%m-%d" end-time)))
-    (insert (decklet-stats--heatmap-month-header
-             end-time weeks prefix-width)
-            "\n")
-    (cl-loop for row in rows
-             for prefix in prefixes
-             do (insert prefix)
-             (dolist (cell row)
-               (insert
-                (if (null cell)
-                    " "
-                  (pcase-let* ((`(,date . ,count) cell)
-                               (`(,_ ,glyph . ,face)
-                                (assq (decklet-stats--heatmap-bucket count)
-                                      decklet-stats--heatmap-cells)))
-                    (propertize (string glyph)
-                                'face face
-                                'help-echo (format "%s — %d review%s"
-                                                   date count
-                                                   (if (= count 1) "" "s")))))))
-             (insert "\n"))
-    (insert "\n")
-    (let ((total-reviews 0) (active-days 0) (peak-count 0) (peak-date nil))
-      (maphash (lambda (date count)
-                 (cl-incf total-reviews count)
-                 (cl-incf active-days)
-                 (when (> count peak-count)
-                   (setq peak-count count peak-date date)))
-               counts)
-      (insert (propertize "Total:" 'face 'decklet-stats-label-face)
-              (format " %d review%s across %d active day%s"
-                      total-reviews (if (= total-reviews 1) "" "s")
-                      active-days (if (= active-days 1) "" "s"))
-              (if peak-date
-                  (format ".  Peak: %d on %s.\n" peak-count peak-date)
-                ".\n")))
-    (insert (propertize "Legend:" 'face 'decklet-stats-label-face)
-            "  "
-            (mapconcat (pcase-lambda (`(,bucket ,glyph . ,face))
-                         (concat (propertize (string glyph) 'face face) " "
-                                 (decklet-stats--heatmap-range-label bucket)))
-                       decklet-stats--heatmap-cells "  ")
-            "\n")
-    (goto-char (point-min))))
+                    (format-time-string "%Y-%m-%d" end-time))
+            (decklet-stats--heatmap-month-header rows) "\n")
+
+    ;; 7 weekday rows
+    (let ((row-idx 0))
+      (dolist (row rows)
+        (insert (aref weekdays (mod (+ week-start row-idx) 7)) " ")
+        (dolist (cell row)
+          (decklet-stats--insert-heatmap-cell cell))
+        (insert "\n")
+        (setq row-idx (1+ row-idx))))
+
+    ;; Totals and legend
+    (maphash (lambda (date count)
+               (setq total-reviews (+ total-reviews count)
+                     active-days (1+ active-days))
+               (when (> count peak-count)
+                 (setq peak-count count peak-date date)))
+             counts)
+    (insert "\n"
+            (format "Total: %d review%s across %d active day%s"
+                    total-reviews (if (= total-reviews 1) "" "s")
+                    active-days (if (= active-days 1) "" "s"))
+            (if peak-date
+                (format ".  Peak: %d on %s.\n" peak-count peak-date)
+              ".\n")
+            "Legend:  " (decklet-stats--heatmap-legend) "\n")))
+
+;;; Popup buffer and commands
+
+(define-derived-mode decklet-stats-view-mode special-mode "Decklet-Stats"
+  "Major mode for Decklet stats popup buffers."
+  (setq-local truncate-lines t
+              quit-window-kill-buffer t))
+
+(defun decklet-stats--show-buffer (name revert-fn render-fn)
+  "Render stats into buffer NAME with RENDER-FN and pop to it.
+REVERT-FN is called on `revert-buffer'."
+  (let ((buffer (get-buffer-create name)))
+    (with-current-buffer buffer
+      (decklet-stats-view-mode)
+      (setq-local revert-buffer-function
+                  (lambda (_ignore-auto _noconfirm) (funcall revert-fn)))
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (funcall render-fn)
+        (goto-char (point-min))))
+    (pop-to-buffer buffer)))
+
+;;;###autoload
+(defun decklet-stats-show (&optional word)
+  "Show a review-history popup for WORD.
+Interactively, resolve WORD via `decklet-prompt-word'."
+  (interactive (list (decklet-prompt-word "Stats for word: ")))
+  (decklet-with-db
+    (let ((card-id (decklet-get-card-id-by-word word)))
+      (unless card-id
+        (user-error "No Decklet card for \"%s\"" word))
+      (pcase-let* ((meta (decklet-get-card-meta card-id))
+                   (events (decklet-stats--read-log card-id))
+                   (`(,ratings . ,voided-count)
+                    (decklet-stats--effective-ratings events card-id)))
+        (decklet-stats--show-buffer
+         "*Decklet Stats*"
+         (lambda () (decklet-stats-show word))
+         (lambda ()
+           (decklet-stats--insert-summary word meta (length ratings) voided-count)
+           (insert "\n")
+           (if ratings
+               (decklet-stats--insert-history ratings)
+             (insert "No review history yet.\n"))))))))
 
 ;;;###autoload
 (defun decklet-stats-heatmap (&optional weeks)
   "Show a calendar heatmap of review activity across the deck.
-Counts every non-voided rated event in the review log, bucketed by
-review day via `decklet-day-start-time'.  WEEKS defaults to
-`decklet-stats-heatmap-weeks'.  A numeric prefix argument overrides."
+WEEKS defaults to `decklet-stats-heatmap-weeks'.  A numeric prefix
+argument overrides."
   (interactive (list (when current-prefix-arg
                        (prefix-numeric-value current-prefix-arg))))
-  (let* ((weeks (max 1 (or weeks decklet-stats-heatmap-weeks)))
-         (events (decklet-stats--read-log))
-         (buffer (get-buffer-create decklet-stats--heatmap-buffer-name)))
-    (with-current-buffer buffer
-      (decklet-stats-view-mode)
-      (setq-local revert-buffer-function
-                  (lambda (_ignore-auto _noconfirm)
-                    (decklet-stats-heatmap weeks)))
-      (decklet-stats--render-heatmap events weeks))
-    (let ((win (pop-to-buffer buffer)))
-      (with-current-buffer buffer
-        (decklet-stats--center-window win)))))
+  (let ((weeks (max 1 (or weeks decklet-stats-heatmap-weeks)))
+        (events (decklet-stats--read-log)))
+    (decklet-stats--show-buffer
+     "*Decklet Heatmap*"
+     (lambda () (decklet-stats-heatmap weeks))
+     (lambda () (decklet-stats--render-heatmap events weeks)))))
 
-;; Minor mode
+;;; Minor mode
 
 (defvar-keymap decklet-stats-mode-map
   "S" #'decklet-stats-show

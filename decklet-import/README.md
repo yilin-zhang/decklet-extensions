@@ -6,16 +6,12 @@ batch-add buffer, so you can review them before they are stored.
 
 ## Setup
 
-You need the `sqlite3` command-line tool on `PATH`.
-
 ```emacs-lisp
 (use-package decklet-import
   :vc (:url "https://github.com/yilin-zhang/decklet-extensions"
        :lisp-dir "decklet-import"
        :rev :newest)
   :custom
-  ;; `sqlite3' binary to use.
-  ;; (decklet-import-sqlite-command "sqlite3")
   ;; Import Kindle usage examples as hint lines.
   ;; (decklet-import-kindle-usage t)
   :after decklet)

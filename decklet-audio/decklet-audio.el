@@ -42,8 +42,7 @@
 (defcustom decklet-audio-resolver-functions nil
   "Functions that find the audio file for a card.
 Each function receives CARD-ID and WORD and returns a file path or
-nil.  The first path that exists wins.  Generator packages add
-their resolvers here."
+nil.  The first path that exists wins."
   :type 'hook
   :group 'decklet-audio)
 
@@ -61,8 +60,7 @@ It is called with the file's absolute path."
 
 (defcustom decklet-audio-mpv-idle-timeout 60
   "Seconds to keep the mpv daemon alive after the last playback.
-The next playback then opens the audio device again.  Nil keeps the
-daemon alive until the Decklet session ends."
+Nil keeps the daemon alive until the Decklet session ends."
   :type '(choice (const :tag "Keep alive for session" nil)
                  (number :tag "Idle seconds"))
   :group 'decklet-audio)

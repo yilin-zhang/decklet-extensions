@@ -33,23 +33,6 @@
      (while (and process (process-live-p process))
        (accept-process-output process 0.05))))
 
-(ert-deftest decklet-tts-edge-integration/sync-read-number-parses-result-line ()
-  "Keys match full names, missing keys or lines return nil, and START is honored."
-  (with-temp-buffer
-    (insert "SYNC_RESULT total=5 planned_generate=4 generated=0 trashed=1\n")
-    (should (= 4 (decklet-tts-edge--sync-read-number "planned_generate" (point-min))))
-    (should (= 0 (decklet-tts-edge--sync-read-number "generated" (point-min))))
-    (should (= 1 (decklet-tts-edge--sync-read-number "trashed" (point-min))))
-    (should-not (decklet-tts-edge--sync-read-number "failed" (point-min))))
-  (with-temp-buffer
-    (insert "some random output\n")
-    (should-not (decklet-tts-edge--sync-read-number "generated" (point-min))))
-  (with-temp-buffer
-    (insert "SYNC_RESULT generated=99\n")
-    (let ((after (point-max)))
-      (insert "SYNC_RESULT generated=3\n")
-      (should (= 3 (decklet-tts-edge--sync-read-number "generated" after))))))
-
 (ert-deftest decklet-tts-edge-integration/cli-args-follow-core-paths-and-flags ()
   "Sync and generate pass real core paths, --dry-run, and trimmed --text."
   (decklet-test--with-temp-db

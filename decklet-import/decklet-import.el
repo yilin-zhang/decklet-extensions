@@ -22,11 +22,12 @@
 
 ;; Imports saved words from a Kindle (vocab.db) or Kobo
 ;; (KoboReader.sqlite) into a Decklet batch-add buffer, where the user
-;; confirms them.  The databases are read with the `sqlite3' CLI.
+;; confirms them.
 
 ;;; Code:
 
 (require 'seq)
+(require 'sqlite)
 (require 'subr-x)
 
 (require 'decklet)
@@ -35,15 +36,8 @@
   "E-reader vocabulary import for Decklet."
   :group 'decklet)
 
-(defcustom decklet-import-sqlite-command "sqlite3"
-  "SQLite command used for e-reader vocab extraction."
-  :type 'string
-  :group 'decklet-import)
-
 (defcustom decklet-import-kindle-usage t
-  "When non-nil, import Kindle usage examples as hints.
-Usage lines are inserted into batch import buffers as lines starting with
-`#', one line per usage example."
+  "When non-nil, import Kindle usage examples as hints."
   :type 'boolean
   :group 'decklet-import)
 
@@ -53,45 +47,39 @@ Usage lines are inserted into batch import buffers as lines starting with
 (defvar decklet-import-kobo-buffer-name "*Decklet Import Kobo*"
   "Buffer name for Kobo vocab import.")
 
-(defun decklet-import--sqlite-call (db-file sql context)
-  "Run SQL against DB-FILE and return command output.
-CONTEXT is used as the error message prefix when command execution fails."
-  (with-temp-buffer
-    (unless (zerop (call-process decklet-import-sqlite-command nil t nil db-file sql))
-      (user-error "%s: %s" context (string-trim (buffer-string))))
-    (buffer-string)))
-
-(defun decklet-import--check-db (db-file)
-  "Expand DB-FILE, ensure it exists, and ensure sqlite3 is available."
+(defun decklet-import--with-db (db-file fn)
+  "Call FN with an open SQLite handle for DB-FILE and close it afterward."
   (let ((path (expand-file-name db-file)))
     (unless (file-exists-p path)
       (user-error "Database file does not exist: %s" path))
-    (unless (executable-find decklet-import-sqlite-command)
-      (user-error "%s command not found.  Please install SQLite3"
-                  decklet-import-sqlite-command))
-    path))
+    (let ((db (sqlite-open path)))
+      (unwind-protect
+          (funcall fn db)
+        (sqlite-close db)))))
+
+(defun decklet-import--clear-db (db-file statements)
+  "Execute each SQL statement in STATEMENTS against DB-FILE."
+  (decklet-import--with-db
+   db-file
+   (lambda (db)
+     (dolist (stmt statements)
+       (sqlite-execute db stmt)))))
 
 (defun decklet-import--kindle-read-rows (db-file)
   "Return Kindle rows as (STEM WORD USAGE) lists from DB-FILE."
-  (let* ((sql
-          (concat
-           "SELECT "
-           "ifnull(WORDS.stem, '') || char(31) || "
-           "ifnull(WORDS.word, '') || char(31) || "
-           "replace(ifnull(LOOKUPS.usage, ''), char(10), ' ') "
-           "FROM WORDS "
-           "LEFT JOIN LOOKUPS ON LOOKUPS.word_key = WORDS.id "
-           "ORDER BY WORDS.rowid, LOOKUPS.rowid;"))
-         (raw-output (decklet-import--sqlite-call db-file sql "Failed to query database")))
-    (mapcar (lambda (line)
-              ;; Fields are joined with char(31) in the SQL above.  Some
-              ;; sqlite3 builds print it raw, others as caret notation
-              ;; ("^_"), so split on either form.
-              (pcase-let ((`(,stem ,word . ,usage)
-                           (split-string line "\\(?:\x1f\\|\\^_\\)" nil
-                                         "[ \t\r]+")))
-                (list stem word (string-join usage ""))))
-            (split-string raw-output "\n" t))))
+  (let ((rows (decklet-import--with-db
+               db-file
+               (lambda (db)
+                 (sqlite-select
+                  db
+                  (concat
+                   "SELECT ifnull(WORDS.stem, ''), "
+                   "ifnull(WORDS.word, ''), "
+                   "replace(ifnull(LOOKUPS.usage, ''), char(10), ' ') "
+                   "FROM WORDS "
+                   "LEFT JOIN LOOKUPS ON LOOKUPS.word_key = WORDS.id "
+                   "ORDER BY WORDS.rowid, LOOKUPS.rowid;"))))))
+    (mapcar (lambda (row) (mapcar #'string-trim row)) rows)))
 
 (defun decklet-import--kindle-rows->batch-lines (rows)
   "Build batch buffer lines from Kindle ROWS.
@@ -127,8 +115,8 @@ ROWS should be a list of (STEM WORD USAGE)."
 (defun decklet-import-kindle (db-file)
   "Extract words from Kindle vocab DB-FILE and open a batch add buffer."
   (interactive "fKindle vocab.db file: ")
-  (setq db-file (decklet-import--check-db db-file))
-  (let* ((lines (decklet-import--kindle-rows->batch-lines
+  (let* ((db-file (expand-file-name db-file))
+         (lines (decklet-import--kindle-rows->batch-lines
                  (decklet-import--kindle-read-rows db-file)))
          (word-count (seq-count (lambda (line) (not (string-prefix-p "#" line))) lines))
          (message-prefix (format "Extracted %d unique words." word-count)))
@@ -141,27 +129,31 @@ ROWS should be a list of (STEM WORD USAGE)."
      (lambda (_words)
        (when (yes-or-no-p (format "Clear all data from %s? "
                                   (file-name-nondirectory db-file)))
-         (decklet-import--sqlite-call
-          db-file
-          "DELETE FROM LOOKUPS; DELETE FROM WORDS; DELETE FROM BOOK_INFO; VACUUM;"
-          "Failed to clear database")
+         (decklet-import--clear-db
+          db-file '("DELETE FROM LOOKUPS;" "DELETE FROM WORDS;"
+                    "DELETE FROM BOOK_INFO;" "VACUUM;"))
          (message "Cleared %s" (file-name-nondirectory db-file)))))))
+
+(defun decklet-import--kobo-read-words (db-file)
+  "Return unique non-empty words from KoboReader DB-FILE."
+  (let ((rows (decklet-import--with-db
+               db-file
+               (lambda (db)
+                 (sqlite-select db "SELECT Text FROM WordList ORDER BY rowid;"))))
+        (words nil))
+    (dolist (row rows)
+      ;; Kobo sometimes keeps a trailing comma on saved words.
+      (let ((word (string-remove-suffix "," (or (car row) ""))))
+        (unless (string-empty-p word)
+          (push word words))))
+    (seq-uniq (nreverse words))))
 
 ;;;###autoload
 (defun decklet-import-kobo (db-file)
   "Extract words from KoboReader DB-FILE and open a batch add buffer."
   (interactive "fKoboReader.sqlite file: ")
-  (setq db-file (decklet-import--check-db db-file))
-  (let* ((words
-          ;; Kobo sometimes keeps a trailing comma, so deduplicate after
-          ;; removing it.
-          (seq-uniq
-           (mapcar (lambda (word) (string-remove-suffix "," word))
-                   (split-string (decklet-import--sqlite-call
-                                  db-file
-                                  "SELECT Text FROM WordList ORDER BY rowid;"
-                                  "Failed to query database")
-                                 "\n" t))))
+  (let* ((db-file (expand-file-name db-file))
+         (words (decklet-import--kobo-read-words db-file))
          (message-prefix (format "Extracted %d unique words." (length words))))
     (decklet-batch-add-card
      words
@@ -172,8 +164,7 @@ ROWS should be a list of (STEM WORD USAGE)."
      (lambda (_words)
        (when (yes-or-no-p (format "Clear all words from %s? "
                                   (file-name-nondirectory db-file)))
-         (decklet-import--sqlite-call
-          db-file "DELETE FROM WordList; VACUUM;" "Failed to clear database")
+         (decklet-import--clear-db db-file '("DELETE FROM WordList;" "VACUUM;"))
          (message "Cleared %s" (file-name-nondirectory db-file)))))))
 
 (provide 'decklet-import)

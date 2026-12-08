@@ -27,7 +27,6 @@
 
 (require 'cl-lib)
 (require 'char-fold)
-(require 'ucs-normalize)
 
 (require 'decklet)
 
@@ -41,12 +40,6 @@ Submatch 1 must capture a non-empty answer."
   :type 'regexp
   :group 'decklet-cloze)
 
-(defcustom decklet-cloze-attempts 1
-  "Number of answer attempts before revealing the card.
-Zero means unlimited attempts."
-  :type 'natnum
-  :group 'decklet-cloze)
-
 (defun decklet-cloze-predicate-stability (card)
   "Return non-nil when CARD has at least 21 days of stability."
   (when-let* ((stability
@@ -54,83 +47,23 @@ Zero means unlimited attempts."
     (>= stability 21)))
 
 (defcustom decklet-cloze-predicate #'decklet-cloze-predicate-stability
-  "Function deciding whether CARD is mature enough for cloze.
-The function receives the public card plist and returns non-nil to enable
-cloze.  The hint must still match `decklet-cloze-marker-regexp'."
+  "Function deciding whether CARD uses cloze.
+Receives the card plist from `decklet-get-card'."
   :type 'function
   :group 'decklet-cloze)
 
-(defcustom decklet-cloze-prompt "Type the word: "
-  "Prompt used for the first answer attempt."
-  :type 'string
-  :group 'decklet-cloze)
-
-(defun decklet-cloze--normalize-for-match (text)
-  "Normalize TEXT for `decklet-cloze-default-compare'."
-  (let ((normalized
-         (ucs-normalize-NFKD-string
-          ;; Drop superscript and subscript numbers.
-          (cl-remove-if
-           (lambda (character)
-             (and (eq (get-char-code-property character 'general-category) 'No)
-                  (memq (car-safe (get-char-code-property character 'decomposition))
-                        '(super sub))))
-           text))))
-    (string-trim
-     (mapconcat
-      (lambda (character)
-        (let ((category
-               (get-char-code-property character 'general-category)))
-          (cond
-           ((memq category '(Mn Mc Me)) "")
-           ((or (eq category 'Pd) (= character ?\N{MINUS SIGN})) "-")
-           (t (char-to-string character)))))
-      normalized ""))))
-
 (defun decklet-cloze-default-compare (input answer)
-  "Return non-nil when INPUT and ANSWER match.
-Comparison normalizes compatibility forms, Latin diacritics, dash
-variants, superscript or subscript numeric labels, whitespace, and
-case.  When ANSWER contains a hyphen, INPUT may replace each hyphen
-with a space or omit the hyphen entirely."
-  (let* ((input (decklet-cloze--normalize-for-match input))
-         (answer (decklet-cloze--normalize-for-match answer))
-         (variants (if (string-search "-" answer)
-                       (list answer
-                             (string-replace "-" " " answer)
-                             (string-replace "-" "" answer))
-                     (list answer))))
-    (cl-some (lambda (variant)
-               (let ((case-fold-search t))
-                 (string-match-p
-                  (concat "\\`\\(?:" (char-fold-to-regexp variant) "\\)\\'")
-                  input)))
-             variants)))
+  "Return non-nil when INPUT matches ANSWER, ignoring case and accents."
+  ;; Expand INPUT into a regexp so plain ASCII matches accented characters in ANSWER.
+  (let ((case-fold-search t))
+    (string-match-p
+     (concat "\\`\\(?:" (char-fold-to-regexp (string-trim input)) "\\)\\'")
+     (string-trim answer))))
 
 (defcustom decklet-cloze-compare-function #'decklet-cloze-default-compare
   "Function used to compare user input with an acceptable answer.
-The function receives two strings, the user input and one answer."
+Receives two strings, the user input and one answer."
   :type 'function
-  :group 'decklet-cloze)
-
-(defface decklet-cloze-blank-face
-  '((t :inherit decklet-review-word-face))
-  "Face used for the masked review word."
-  :group 'decklet-cloze)
-
-(defface decklet-cloze-correct-face
-  '((t :inherit success))
-  "Face used for a correct cloze result."
-  :group 'decklet-cloze)
-
-(defface decklet-cloze-incorrect-face
-  '((t :inherit error))
-  "Face used for an incorrect cloze result."
-  :group 'decklet-cloze)
-
-(defface decklet-cloze-gave-up-face
-  '((t :inherit warning))
-  "Face used when giving up on a cloze prompt."
   :group 'decklet-cloze)
 
 (defvar-local decklet-cloze--presentation nil
@@ -181,7 +114,7 @@ slashes, is left alone even when it happens to spell the word."
   "Return the current review word, masked when cloze is active."
   (if decklet-cloze--presentation
       (propertize (plist-get decklet-cloze--presentation :word)
-                  'face 'decklet-cloze-blank-face)
+                  'face 'decklet-review-word-face)
     (decklet-review-component-word)))
 
 (defun decklet-cloze-component-hint ()
@@ -202,41 +135,26 @@ Active cloze review displays its hint immediately, ignoring hint delay."
     (setq decklet-cloze--prompt-timer nil)))
 
 (defun decklet-cloze--read-answer (card-id)
-  "Read attempts for CARD-ID, reveal it, and return the result symbol."
-  (let ((attempt 0)
-        result)
-    (condition-case nil
-        (while (not result)
-          (let ((input
-                 (read-string
-                  (cond
-                   ((zerop attempt) decklet-cloze-prompt)
-                   ((zerop decklet-cloze-attempts)
-                    "Incorrect. Try again: ")
-                   (t
-                    (format "Incorrect (%d/%d). Try again: "
-                            attempt decklet-cloze-attempts))))))
-            (setq attempt (1+ attempt))
-            (cond
-             ((string-empty-p (string-trim input))
-              (setq result 'gave-up))
-             ((cl-some (lambda (answer)
-                         (funcall decklet-cloze-compare-function input answer))
-                       (plist-get decklet-cloze--presentation :answers))
-              (setq result 'correct))
-             ((and (> decklet-cloze-attempts 0)
-                   (>= attempt decklet-cloze-attempts))
-              (setq result 'incorrect)))))
-      (quit (setq result 'gave-up)))
+  "Prompt once for CARD-ID, reveal it, and return the result symbol."
+  (let* ((input (condition-case nil
+                    (read-string "Type the word: ")
+                  (quit "")))
+         (result (cond
+                  ((string-empty-p (string-trim input)) 'gave-up)
+                  ((cl-some (lambda (answer)
+                              (funcall decklet-cloze-compare-function input answer))
+                            (plist-get decklet-cloze--presentation :answers))
+                   'correct)
+                  (t 'incorrect))))
     (when (and (eql card-id decklet-current-card-id)
                decklet-cloze--presentation)
       (setq decklet-cloze--presentation nil)
-      (decklet-review-refresh)
+      (decklet-review-redraw)
       (message "Cloze: %s"
                (pcase result
-                 ('correct (propertize "correct" 'face 'decklet-cloze-correct-face))
-                 ('incorrect (propertize "incorrect" 'face 'decklet-cloze-incorrect-face))
-                 ('gave-up (propertize "gave up" 'face 'decklet-cloze-gave-up-face)))))
+                 ('correct (propertize "correct" 'face 'success))
+                 ('incorrect (propertize "incorrect" 'face 'error))
+                 ('gave-up (propertize "gave up" 'face 'warning)))))
     result))
 
 (defun decklet-cloze--prompt-card (buffer card-id)
@@ -248,20 +166,17 @@ Active cloze review displays its hint immediately, ignoring hint delay."
                  decklet-cloze--presentation)
         (if (active-minibuffer-window)
             (decklet-cloze--schedule-prompt 0.1)
-          ;; The next-card hook runs before Decklet renders the card,
-          ;; so render the masked card before asking.
-          (decklet-review-refresh)
           (decklet-cloze--read-answer card-id))))))
 
 (defun decklet-cloze--schedule-prompt (&optional delay)
   "Schedule a prompt for the current review card after DELAY seconds.
-Without DELAY, wait until Emacs is idle.  A zero-second timer can
-also fire inside `sleep-for', for example while another hook waits
-on a process, and would ask before the card is on screen."
+Without DELAY, run when Emacs becomes idle."
   (setq decklet-cloze--prompt-timer
         (if delay
             (run-at-time delay nil #'decklet-cloze--prompt-card
                          (current-buffer) decklet-current-card-id)
+          ;; Use an idle timer so a `sleep-for' inside another hook
+          ;; cannot trigger the prompt before the card is drawn.
           (run-with-idle-timer 0 nil #'decklet-cloze--prompt-card
                                (current-buffer) decklet-current-card-id))))
 
@@ -293,7 +208,7 @@ on a process, and would ask before the card is on screen."
   (let ((card (decklet-get-card decklet-current-card-id)))
     (decklet-cloze--cancel-prompt)
     (decklet-cloze--arm-card card)
-    (decklet-review-refresh)))
+    (decklet-review-redraw)))
 
 ;; Minor mode
 
@@ -334,7 +249,7 @@ Entries that are lists of components are searched too."
                   #'decklet-cloze--on-next-card nil t)
         (when decklet-current-card-id
           (decklet-cloze--on-next-card)
-          (decklet-review-refresh)))
+          (decklet-review-redraw)))
     (remove-hook 'decklet-review-next-card-hook
                  #'decklet-cloze--on-next-card t)
     (decklet-cloze--cancel-prompt)
@@ -348,7 +263,7 @@ Entries that are lists of components are searched too."
      'decklet-review-component-hint)
     (setq decklet-cloze--presentation nil)
     (when decklet-current-card-id
-      (decklet-review-refresh))))
+      (decklet-review-redraw))))
 
 (provide 'decklet-cloze)
 ;;; decklet-cloze.el ends here

@@ -17,12 +17,8 @@ prompt does not change scheduling or write to the review log.
   ;; (decklet-cloze-marker-regexp "\\*\\([^*\n]+\\)\\*")
   ;; Card eligibility function.
   ;; (decklet-cloze-predicate #'decklet-cloze-predicate-stability)
-  ;; Attempts before reveal, or 0 for unlimited.
-  ;; (decklet-cloze-attempts 1)
   ;; Answer comparison function.
   ;; (decklet-cloze-compare-function #'decklet-cloze-default-compare)
-  ;; Initial minibuffer prompt.
-  ;; (decklet-cloze-prompt "Type the word: ")
   :hook (decklet-review-mode . decklet-cloze-mode))
 ```
 
@@ -40,14 +36,13 @@ use cloze on every marked card:
 Press `C` to force cloze for the current card.
 
 While a card is masked, its hint shows at once. Empty `RET` or `C-g` gives up.
-A wrong answer reveals the card unless attempts are left, and the echo area
-then shows `Cloze: correct`, `Cloze: incorrect` or `Cloze: gave up`.
+After you submit, the card is revealed and the echo area shows
+`Cloze: correct`, `Cloze: incorrect`, or `Cloze: gave up`.
 
 ### Answers and markers
 
 The card's word is always accepted, and so is every marked answer in the hint.
-The default comparison ignores case, accents (`façade` matches `facade`), dash
-variants and superscript or subscript number labels.
+The default comparison ignores case and accents (`facade` matches `façade`).
 
 The default marker is `*answer*`. For another style, set a regexp whose
 submatch 1 is the answer:

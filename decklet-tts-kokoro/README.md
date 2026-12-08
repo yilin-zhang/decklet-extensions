@@ -33,10 +33,6 @@ hf download hexgrad/Kokoro-82M \
   ;; (decklet-tts-kokoro-device "mps")
   ;; Speech speed multiplier.
   ;; (decklet-tts-kokoro-speed 1.0)
-  ;; Silence threshold for trimming the start of a recording, and the
-  ;; seconds of silence kept before the word.
-  ;; (decklet-tts-kokoro-trim-threshold "-55dB")
-  ;; (decklet-tts-kokoro-trim-keep 0.03)
   ;; Pop up the log during long commands. It still shows when a
   ;; command fails.
   ;; (decklet-tts-kokoro-display-log t)

@@ -17,8 +17,6 @@ from a URL or a local file, and view it in a popup during review.
   ;; (decklet-images-extensions '("png" "jpg" "jpeg" "gif" "webp"))
   ;; Extension used when it cannot be inferred.
   ;; (decklet-images-default-extension "png")
-  ;; Space, in characters, between the image and the window edge.
-  ;; (decklet-images-popup-padding 1)
   ;; Review and edit-table indicators. nil hides them.
   ;; (decklet-images-review-indicator "[IMAGE]")
   ;; (decklet-images-edit-indicator "♣")
@@ -42,6 +40,11 @@ To rebind the keys, customize `decklet-images-mode-map`.
 The popup scales the image to fit the window, and `q` closes it. Scaling needs
 an Emacs built with image transform support. The popup buffer is named
 `*Decklet Image: WORD*`, so you can place it with `display-buffer-alist`.
+
+The popup uses `decklet-images-view-mode`, which hides the cursor and turns off
+`hl-line-mode`. With Evil or Meow, apply the same setup as in
+[Decklet's install section](https://github.com/yilin-zhang/decklet#install),
+matching `*Decklet Image:` for Evil or `decklet-images-view-mode-hook` for Meow.
 
 ## License
 

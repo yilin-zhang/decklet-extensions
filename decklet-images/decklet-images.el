@@ -60,22 +60,14 @@ this list wins."
   :type 'string
   :group 'decklet-images)
 
-(defcustom decklet-images-popup-padding 1
-  "Inset, in characters, between the scaled image and the window edges.
-Applied symmetrically on each axis when scaling the image to fit."
-  :type 'integer
-  :group 'decklet-images)
-
 (defcustom decklet-images-review-indicator "[IMAGE]"
-  "When non-nil, the review UI shows this indicator for cards with images.
-Takes effect on the next review render."
+  "Indicator shown in review buffers for cards with images, or nil to hide."
   :type '(choice (const :tag "Hide indicator" nil)
                  string)
   :group 'decklet-images)
 
 (defcustom decklet-images-edit-indicator "♣"
-  "When non-nil, the edit table shows this in the Image column.
-Takes effect on the next edit table refresh."
+  "Indicator shown in the edit table's Image column, or nil to hide."
   :type '(choice (const :tag "Hide indicator" nil)
                  string)
   :group 'decklet-images)
@@ -130,46 +122,28 @@ Nil when WORD has no card or the card has no image."
         ext
       decklet-images-default-extension)))
 
-(defun decklet-images--stage-and-install (card-id ext writer)
-  "Atomically install CARD-ID's EXT image populated by WRITER.
-WRITER receives a temporary sibling path.  Existing images are
-preserved if it signals, and obsolete extensions are removed only
-after the replacement succeeds."
+(defun decklet-images--install (card-id ext writer)
+  "Install CARD-ID's EXT image by calling WRITER with the target path."
   (let* ((dir (decklet-images--directory))
-         (target (decklet-images--target-path card-id ext))
-         ;; Staging beside the target keeps `rename-file' an atomic swap
-         ;; on one filesystem.
-         (staging-path (concat (make-temp-name
-                                (expand-file-name ".decklet-images-tmp-" dir))
-                               "." ext)))
+         (target (decklet-images--target-path card-id ext)))
     (make-directory dir t)
-    (unwind-protect
-        (progn
-          (funcall writer staging-path)
-          (rename-file staging-path target t)
-          (setq staging-path nil)
-          ;; The image cache is keyed by the file name, so replacing an
-          ;; image at the same path would otherwise keep showing the old
-          ;; pixels until Emacs evicts that cache entry.
-          (when (fboundp 'clear-image-cache)
-            (clear-image-cache target))
-          (dolist (other-ext decklet-images-extensions)
-            (unless (equal other-ext ext)
-              (delete-file (decklet-images--target-path card-id other-ext))))
-          (decklet-fire-one-card-event 'decklet-cards-field-updated-functions
-                                       :card-id card-id :field 'image)
-          target)
-      (when staging-path
-        (delete-file staging-path)))))
+    (funcall writer target)
+    (when (fboundp 'clear-image-cache)
+      (clear-image-cache target))
+    (dolist (other-ext decklet-images-extensions)
+      (unless (equal other-ext ext)
+        (delete-file (decklet-images--target-path card-id other-ext))))
+    (decklet-fire-one-card-event 'decklet-cards-field-updated-functions
+                                 :card-id card-id :field 'image)
+    target))
 
 (defvar url-http-end-of-headers)
 (defvar url-http-response-status)
 
 (defun decklet-images--download (url file)
   "Write the body of a successful GET of URL to FILE.
-Signal a `user-error' unless the server answers with a 2xx status.
-`url-copy-file' saves whatever body comes back, so a 404 or 403 page
-would otherwise be installed as the image."
+Signal a `user-error' unless the server answers with a 2xx status."
+  ;; Use `url-retrieve-synchronously' so non-2xx error pages are rejected.
   (let ((buffer (condition-case err
                     (url-retrieve-synchronously url t)
                   (error
@@ -226,11 +200,11 @@ An empty URL offers to delete the existing image."
      ((not (string-match-p "\\`https?://" url))
       (user-error "Not an http(s) URL: %s" url))
      (t
-      (decklet-images--stage-and-install
+      (decklet-images--install
        card-id
        (decklet-images--extension (car (url-path-and-query
                                         (url-generic-parse-url url))))
-       (lambda (staging-path) (decklet-images--download url staging-path)))
+       (lambda (target) (decklet-images--download url target)))
       (message "Downloaded image for \"%s\"" word)))))
 
 ;;;###autoload
@@ -246,96 +220,61 @@ An empty FILE offers to delete the existing image."
          (card-id (decklet-images--require-card-id word)))
     (if (string-empty-p file)
         (decklet-images--maybe-delete card-id word)
-      (decklet-images--stage-and-install
+      (decklet-images--install
        card-id (decklet-images--extension file)
-       (lambda (staging-path) (copy-file file staging-path t)))
+       (lambda (target) (copy-file file target t)))
       (message "Saved image for \"%s\"" word))))
 
 ;; Popup display
 
-(defvar-local decklet-images--current-path nil
-  "Absolute path of the image displayed in this view buffer.")
-
 (defvar-local decklet-images--card-id nil
   "Card id whose image this view buffer displays.")
 
-(defvar-local decklet-images--last-window-pixels nil
-  "Window size (PIXEL-WIDTH . PIXEL-HEIGHT) at the last render.
-A resize to the same size skips the re-render.")
-
 (define-derived-mode decklet-images-view-mode special-mode "Decklet-Image"
-  "Major mode for viewing a Decklet card image in a popup buffer."
+  "Major mode for viewing a Decklet card image."
   (buffer-disable-undo)
   (setq-local cursor-type nil
-              quit-window-kill-buffer t))
+              cursor-in-non-selected-windows nil
+              quit-window-kill-buffer t)
+  (when (boundp 'global-hl-line-mode)
+    (setq-local global-hl-line-mode nil)))
 
-(defun decklet-images--render-centered (buffer &optional window)
-  "Render `decklet-images--current-path' centered in BUFFER's WINDOW.
-The image is scaled to fit inside `decklet-images-popup-padding'
-characters of margin.  Do nothing when BUFFER is not shown."
-  (when-let* ((window (or window (get-buffer-window buffer))))
+(defun decklet-images--show-in-popup (word card-id path)
+  "Display the image at PATH for WORD and CARD-ID in a centered popup."
+  (let ((buffer (get-buffer-create (format "*Decklet Image: %s*" word))))
     (with-current-buffer buffer
-      (pcase-let* ((win-w-px (window-body-width window t))
-                   (win-h-px (window-text-height window t))
-                   (pad-w-px (* decklet-images-popup-padding (frame-char-width)))
-                   (pad-h-px (* decklet-images-popup-padding
-                                (default-line-height)))
-                   (max-w-px (max 1 (- win-w-px (* 2 pad-w-px))))
-                   (max-h-px (max 1 (- win-h-px (* 2 pad-h-px))))
-                   (image (create-image decklet-images--current-path nil nil
-                                        :max-width max-w-px
-                                        :max-height max-h-px))
-                   (`(,image-w-px . ,image-h-px) (image-size image t))
-                   (left-pad-px (max 0 (/ (- win-w-px image-w-px) 2)))
-                   (top-pad-px (max 0 (/ (- win-h-px image-h-px) 2)))
-                   (inhibit-read-only t))
-        (erase-buffer)
-        (when (> top-pad-px 0)
-          (insert (propertize " " 'display `(space :height (,top-pad-px))) "\n"))
-        (insert (propertize " " 'display `(space :width (,left-pad-px))))
-        (insert-image image)
-        (goto-char (point-min))
-        (setq decklet-images--last-window-pixels (cons win-w-px win-h-px))))))
-
-(defun decklet-images--on-window-configuration-change ()
-  "Re-render the image when the window's pixel dimensions actually change.
-Installed buffer-locally on `decklet-images-view-mode' buffers."
-  (when-let* ((window (get-buffer-window (current-buffer))))
-    (let ((dims (cons (window-body-width window t)
-                      (window-text-height window t))))
-      (unless (equal dims decklet-images--last-window-pixels)
-        (decklet-images--render-centered (current-buffer) window)))))
+      (decklet-images-view-mode)
+      (setq decklet-images--card-id card-id))
+    (pop-to-buffer buffer '(display-buffer-pop-up-window))
+    (let* ((window (or (get-buffer-window buffer) (selected-window)))
+           (win-w (window-body-width window t))
+           (win-h (window-text-height window t))
+           (image (create-image path nil nil
+                                :max-width (max 1 (- win-w 16))
+                                :max-height (max 1 (- win-h 16))))
+           (top (max 0 (/ (- win-h (cdr (image-size image t))) 2))))
+      (with-current-buffer buffer
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (when (> top 0)
+            (insert (propertize " " 'display `(space :height (,top))) "\n"))
+          (insert (propertize " " 'display `(space :align-to (- center (0.5 . ,image)))))
+          (insert-image image)
+          (goto-char (point-min)))))))
 
 ;;;###autoload
 (defun decklet-images-show (&optional word)
   "Show the image for WORD in a popup window.
-When called interactively, resolves WORD via `decklet-prompt-word'.
-In a non-graphic frame, or when WORD has no image, report it with
-`message'."
+Interactively, resolve WORD via `decklet-prompt-word'."
   (interactive)
-  (let* ((word (or word (decklet-prompt-word "Show image for word: ")))
-         (card-id (decklet-images--require-card-id word))
-         (path (and (display-graphic-p) (decklet-images-card-file card-id))))
-    (cond
-     ((not (display-graphic-p))
-      (message "Decklet-images popup requires a graphical frame"))
-     ((not path)
-      (message "No image for \"%s\"" word))
-     (t
-      (let ((buffer (get-buffer-create
-                     (format "*Decklet Image: %s*" word))))
-        (with-current-buffer buffer
-          (decklet-images-view-mode)
-          (setq decklet-images--current-path path
-                decklet-images--card-id card-id)
-          (setq-local revert-buffer-function
-                      (lambda (_ignore-auto _noconfirm)
-                        (decklet-images--render-centered (current-buffer))))
-          (add-hook 'window-configuration-change-hook
-                    #'decklet-images--on-window-configuration-change
-                    nil t))
-        (let ((window (pop-to-buffer buffer '(display-buffer-pop-up-window))))
-          (decklet-images--render-centered buffer window)))))))
+  (if (not (display-graphic-p))
+      (message "Decklet-images popup requires a graphical frame")
+    (let* ((word (or word (decklet-prompt-word "Show image for word: ")))
+           (card-id (decklet-images--require-card-id word))
+           (path (decklet-images-card-file card-id)))
+      (if path
+          (decklet-images--show-in-popup word card-id path)
+        (message "No image for \"%s\"" word)))))
 
 ;; Review UI indicator
 
@@ -352,13 +291,16 @@ Return an indicator line when an image exists, nil otherwise."
 Without a card back indicator, append it to
 `decklet-review-floating-components'.  Do nothing when it is already
 registered."
-  (let ((indicator 'decklet-images-component-indicator)
-        (back 'decklet-review-component-card-back-indicator)
-        (vars '(decklet-review-fixed-components
-                decklet-review-floating-components)))
-    (unless (seq-some (lambda (var)
-                        (memq indicator (flatten-tree (default-value var))))
-                      vars)
+  (let* ((indicator 'decklet-images-component-indicator)
+         (back 'decklet-review-component-card-back-indicator)
+         (vars '(decklet-review-fixed-components
+                 decklet-review-floating-components))
+         (already-registered
+          (seq-some (lambda (var)
+                      (memq indicator (flatten-tree (default-value var))))
+                    vars)))
+    (unless already-registered
+      ;; Pair with the card-back indicator if present, otherwise append.
       (if-let* ((var (seq-find (lambda (var) (memq back (default-value var)))
                                vars)))
           (set-default var (cl-substitute

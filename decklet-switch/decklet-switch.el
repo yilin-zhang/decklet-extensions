@@ -116,12 +116,8 @@ also contain:
 
 ;;;###autoload
 (defun decklet-switch (name)
-  "Switch the active Decklet deck to NAME.
-NAME must match a key in `decklet-switch-decks'.  Refuse to switch
-while a Decklet session is active.  Restore variables overridden by
-the previous deck, update `decklet-directory', apply the new deck's
-`:vars', call its `:on-switch' function if given, and run
-`decklet-switch-after-hook'."
+  "Switch the active Decklet deck to NAME from `decklet-switch-decks'.
+Refuse to switch while a Decklet session is active."
   (interactive (list (decklet-switch--read-name)))
   (let ((entry (assoc name decklet-switch-decks)))
     (unless entry

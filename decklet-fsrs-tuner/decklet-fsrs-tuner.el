@@ -37,13 +37,6 @@
   "Fine-tune Decklet FSRS parameters from the review log."
   :group 'decklet)
 
-(defcustom decklet-fsrs-tuner-project-directory
-  (file-name-directory
-   (or load-file-name (locate-library "decklet-fsrs-tuner") default-directory))
-  "Directory containing the decklet-fsrs-tuner project."
-  :type 'directory
-  :group 'decklet-fsrs-tuner)
-
 (defcustom decklet-fsrs-tuner-output-file "fsrs-tuner/parameters.json"
   "File the tuned parameters are written to.
 A relative name is resolved against `decklet-directory'."
@@ -51,36 +44,22 @@ A relative name is resolved against `decklet-directory'."
   :group 'decklet-fsrs-tuner)
 
 (defcustom decklet-fsrs-tuner-min-reviews 400
-  "Minimum effective (non-voided) reviews required before tuning runs.
-Passed through to the Python tool as `--min-reviews'.  py-fsrs
-recommends at least a few hundred reviews before tuning produces
-meaningful results."
+  "Minimum effective (non-voided) reviews required before tuning runs."
   :type 'integer
   :group 'decklet-fsrs-tuner)
 
-(defcustom decklet-fsrs-tuner-command "uv"
-  "Command used to invoke the Python CLI."
-  :type 'string
-  :group 'decklet-fsrs-tuner)
-
-(defcustom decklet-fsrs-tuner-cli-name "decklet-fsrs-tuner"
-  "CLI entrypoint name used with `decklet-fsrs-tuner-command'."
-  :type 'string
-  :group 'decklet-fsrs-tuner)
-
 (defcustom decklet-fsrs-tuner-auto-apply t
-  "When non-nil, apply the cached parameters on load if the output file exists.
-Set to nil to require an explicit `M-x decklet-fsrs-tuner-apply'."
+  "When non-nil, apply cached tuned parameters automatically."
   :type 'boolean
   :group 'decklet-fsrs-tuner)
 
+(defconst decklet-fsrs-tuner--project-directory
+  (file-name-directory
+   (or load-file-name (locate-library "decklet-fsrs-tuner") default-directory))
+  "Directory containing the decklet-fsrs-tuner Python project.")
+
 (defvar decklet-fsrs-tuner--run-buffer-name "*Decklet FSRS Tuner*"
   "Buffer used to capture tuner output.")
-
-(defconst decklet-fsrs-tuner--parameter-count (length fsrs-lower-bounds-parameters)
-  "Number of floats in an FSRS-6 parameter vector.
-The tuner output is rejected unless the `parameters' array has
-exactly this length.")
 
 (defvar decklet-fsrs-tuner--applied-file nil
   "Resolved path of the parameters file last applied by this package.")
@@ -96,46 +75,34 @@ exactly this length.")
     (unless (bolp) (insert "\n"))
     (insert (format-time-string "[%Y-%m-%d %H:%M:%S] ") line "\n")))
 
-(defun decklet-fsrs-tuner--out-of-bounds (params)
-  "Return the first (INDEX VALUE LOWER UPPER) in PARAMS outside FSRS bounds.
-Return nil when all are inside.  The scheduler checks the bounds
-when it is built, so a bad weight would break the first review."
-  (cl-loop for value across params
-           for lower across fsrs-lower-bounds-parameters
-           for upper across fsrs-upper-bounds-parameters
-           for index from 0
-           unless (and (numberp value) (<= lower value upper))
-           return (list index value lower upper)))
+(defun decklet-fsrs-tuner--valid-parameters-p (params)
+  "Return non-nil when PARAMS is a valid 21-float FSRS parameter vector."
+  (and (vectorp params)
+       (= (length params) (length fsrs-default-parameters))
+       (cl-every (lambda (v lo hi) (<= lo v hi))
+                 params
+                 fsrs-lower-bounds-parameters
+                 fsrs-upper-bounds-parameters)))
 
 (defun decklet-fsrs-tuner--read-parameters (file)
-  "Return the parameter vector saved in FILE, or nil.
-A missing FILE returns nil quietly.  A malformed file, a wrong
-number of weights or a weight out of bounds is reported, and
-nil is returned."
-  (when-let* ((parsed
-               (condition-case err
-                   (with-temp-buffer
-                     (insert-file-contents file)
-                     (json-parse-buffer :object-type 'alist
-                                        :array-type 'array))
-                 (file-missing nil)
-                 ((file-error json-error)
-                  (message "Decklet FSRS tuner: failed to parse %s: %s"
-                           file (error-message-string err))
-                  nil))))
-    (let ((params (and (listp parsed) (alist-get 'parameters parsed))))
-      (if (not (and (vectorp params)
-                    (= decklet-fsrs-tuner--parameter-count (length params))))
-          (progn
-            (message "Decklet FSRS tuner: %s does not hold %d parameters"
-                     file decklet-fsrs-tuner--parameter-count)
-            nil)
-        (if-let* ((oob (decklet-fsrs-tuner--out-of-bounds params)))
-            (pcase-let ((`(,index ,value ,lower ,upper) oob))
-              (message "Decklet FSRS tuner: parameter %d in %s is %S, outside [%s, %s]"
-                       index file value lower upper)
-              nil)
-          (cl-map 'vector #'float params))))))
+  "Return the validated parameter vector saved in FILE, or nil."
+  (condition-case err
+      (let* ((parsed (with-temp-buffer
+                       (insert-file-contents file)
+                       (json-parse-buffer :object-type 'alist
+                                          :array-type 'array)))
+             (raw (and (listp parsed) (alist-get 'parameters parsed)))
+             (params (and (vectorp raw)
+                          (cl-every #'numberp raw)
+                          (cl-map 'vector #'float raw))))
+        (unless (decklet-fsrs-tuner--valid-parameters-p params)
+          (error "Invalid FSRS parameters"))
+        params)
+    (file-missing nil)
+    (error
+     (message "Decklet FSRS tuner: ignoring %s: %s"
+              file (error-message-string err))
+     nil)))
 
 ;;;###autoload
 (defun decklet-fsrs-tuner-apply ()
@@ -172,21 +139,18 @@ available or it could not be parsed."
 On success, offer to apply the new parameters immediately."
   (interactive)
   (let* ((default-directory (file-name-as-directory
-                             (expand-file-name decklet-fsrs-tuner-project-directory)))
+                             (expand-file-name decklet-fsrs-tuner--project-directory)))
          (buffer (get-buffer-create decklet-fsrs-tuner--run-buffer-name))
          (active-process (get-process "decklet-fsrs-tuner"))
-         (args (list "run" decklet-fsrs-tuner-cli-name
+         (args (list "run" "decklet-fsrs-tuner"
                      "--log" (decklet-review-log-file)
                      "--output" (decklet-fsrs-tuner--output-file)
                      "--min-reviews" (number-to-string
                                       decklet-fsrs-tuner-min-reviews))))
     (when (and active-process (process-live-p active-process))
       (user-error "Decklet FSRS tuner is already running"))
-    (decklet-fsrs-tuner--append-log
-     (format "Start: %s %s" decklet-fsrs-tuner-command (string-join args " ")))
-    (let ((process (apply #'start-process
-                          "decklet-fsrs-tuner" buffer
-                          decklet-fsrs-tuner-command args)))
+    (decklet-fsrs-tuner--append-log (format "Start: uv %s" (string-join args " ")))
+    (let ((process (apply #'start-process "decklet-fsrs-tuner" buffer "uv" args)))
       (set-process-query-on-exit-flag process nil)
       (set-process-sentinel
        process

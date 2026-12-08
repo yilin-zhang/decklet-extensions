@@ -25,6 +25,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'parse-time)
 (require 'seq)
 (require 'subr-x)
@@ -43,34 +44,8 @@ Nil audits every eligible review card."
 
 (defcustom decklet-audit-min-days-until-due 365
   "Minimum number of days until due for a review card to be audited.
-When nil, all active review cards are eligible, ordered farthest due
-date first."
+When nil, all active review cards are eligible."
   :type '(choice (const :tag "No minimum" nil) number)
-  :group 'decklet-audit)
-
-(defface decklet-audit-title-face
-  '((t :inherit decklet-color-tags :weight bold :height 1.2))
-  "Face for the audit header title."
-  :group 'decklet-audit)
-
-(defface decklet-audit-label-face
-  '((t :inherit decklet-color-hint))
-  "Face for labels and separators in the audit status line."
-  :group 'decklet-audit)
-
-(defface decklet-audit-value-face
-  '((t :inherit default :weight bold))
-  "Face for progress and normal date values in the audit status line."
-  :group 'decklet-audit)
-
-(defface decklet-audit-recent-face
-  '((t :inherit decklet-color-state-learning :weight bold))
-  "Face for a recent last-review date in the audit status line."
-  :group 'decklet-audit)
-
-(defface decklet-audit-due-face
-  '((t :inherit decklet-color-state-review :weight bold))
-  "Face for the due date value in the audit status line."
   :group 'decklet-audit)
 
 (defvar decklet-audit-buffer-name "*Decklet Audit*"
@@ -81,9 +56,6 @@ date first."
 
 (defvar-local decklet-audit--decisions nil
   "Hash table mapping audited card id to `forget', `archive', or `keep'.")
-
-(defvar decklet-audit-mode)
-(defvar decklet-audit-mode-map)
 
 ;; Candidate selection
 
@@ -108,97 +80,48 @@ date first."
 
 ;; UI components
 
-(defun decklet-audit--format-days (days)
-  "Format positive integer DAYS using years, months, and days."
-  (let* ((years (/ days 365))
-         (rem (% days 365))
-         (months (/ (* rem 12) 365))
-         (rest (- rem (/ (* months 365) 12)))
-         (parts nil))
-    (when (> years 0) (push (format "%dy" years) parts))
-    (when (> months 0) (push (format "%dmo" months) parts))
-    (when (or (> rest 0) (null parts)) (push (format "%dd" rest) parts))
-    (string-join (nreverse parts) " ")))
-
 (defun decklet-audit--days-until (timestamp)
-  "Return whole days from now until ISO 8601 TIMESTAMP (negative in the past)."
+  "Return whole days from now until ISO 8601 TIMESTAMP."
   (round (/ (- (float-time (parse-iso8601-time-string timestamp))
                (float-time))
             86400.0)))
 
-(defun decklet-audit--dim (text)
-  "Propertize TEXT with `decklet-audit-label-face'."
-  (propertize text 'face 'decklet-audit-label-face))
-
-(defun decklet-audit--format-last-review (last-review)
-  "Format LAST-REVIEW timestamp for the audit status line."
-  (when last-review
-    (let* ((days (- (decklet-audit--days-until last-review)))
-           (face (if (< days 14)
-                     'decklet-audit-recent-face
-                   'decklet-audit-value-face)))
-      (if (<= days 0)
-          (concat (decklet-audit--dim "last ")
-                  (propertize "today" 'face face))
-        (concat (decklet-audit--dim "last ")
-                (propertize (decklet-audit--format-days days) 'face face)
-                (decklet-audit--dim " ago"))))))
-
-(defun decklet-audit--format-due (due)
-  "Format DUE timestamp for the audit status line."
-  (let ((days (decklet-audit--days-until due)))
-    (if (<= days 0)
-        (concat (decklet-audit--dim "due ")
-                (propertize "today" 'face 'decklet-audit-due-face))
-      (concat (decklet-audit--dim "due in ")
-              (propertize (decklet-audit--format-days days)
-                          'face 'decklet-audit-due-face)))))
-
 (defun decklet-audit--component-title ()
   "Return the audit mode header line."
-  (propertize "AUDITING" 'face 'decklet-audit-title-face))
+  (propertize "AUDITING"
+              'face '(:inherit decklet-color-tags :weight bold :height 1.2)))
 
 (defun decklet-audit--component-status ()
   "Return progress and scheduling dates for the current audit card."
-  (let* ((pos (1+ (seq-position decklet-audit--card-ids
-                                decklet-current-card-id)))
-         (meta (decklet-get-card-meta decklet-current-card-id)))
-    (string-join
-     (delq nil
-           (list
-            (concat
-             (propertize (number-to-string pos)
-                         'face 'decklet-review-counter-reviewed-face)
-             (format "/%d" (length decklet-audit--card-ids)))
-            (decklet-audit--format-last-review
-             (decklet-card-meta-last-review meta))
-            (decklet-audit--format-due
-             (decklet-card-meta-due meta))))
-     (decklet-audit--dim " / "))))
-
-(defun decklet-audit--make-option (command label decision current-decision)
-  "Return the action label for COMMAND and LABEL.
-Highlights LABEL when CURRENT-DECISION equals DECISION."
-  (concat (when (where-is-internal command (list decklet-audit-mode-map))
-            (concat (substitute-command-keys
-                     (format "\\<decklet-audit-mode-map>\\[%s]" command))
-                    " "))
-          (if (eq current-decision decision)
-              (propertize label 'face 'decklet-review-undo-highlight-face)
-            label)))
+  (let* ((pos (1+ (seq-position decklet-audit--card-ids decklet-current-card-id)))
+         (meta (decklet-get-card-meta decklet-current-card-id))
+         (progress (concat (propertize (number-to-string pos)
+                                       'face 'decklet-review-counter-reviewed-face)
+                           (format "/%d" (length decklet-audit--card-ids))))
+         (last-review (decklet-card-meta-last-review meta))
+         (last-str
+          (when last-review
+            (let ((ago (max 0 (- (decklet-audit--days-until last-review)))))
+              (propertize (if (= ago 0) "last today" (format "last %dd ago" ago))
+                          'face 'decklet-color-hint))))
+         (due-days (max 0 (decklet-audit--days-until (decklet-card-meta-due meta))))
+         (due-str
+          (propertize (if (= due-days 0) "due today" (format "due in %dd" due-days))
+                      'face 'decklet-color-state-review))
+         (sep (propertize " / " 'face 'decklet-color-hint)))
+    (string-join (delq nil (list progress last-str due-str)) sep)))
 
 (defun decklet-audit--component-actions ()
   "Return the audit action bar."
-  (let ((current-decision (gethash decklet-current-card-id
-                                   decklet-audit--decisions)))
-    (string-join
-     (list (decklet-audit--make-option
-            'decklet-audit-forget "Forget" 'forget current-decision)
-           (decklet-audit--make-option
-            'decklet-audit-archive "Archive" 'archive current-decision)
-           (decklet-audit--make-option
-            'decklet-audit-keep "Keep" 'keep current-decision))
-     "   ")))
+  (let ((decision (gethash decklet-current-card-id decklet-audit--decisions)))
+    (cl-flet ((item (key label kind)
+                (if (eq decision kind)
+                    (concat key " " (propertize label 'face 'decklet-review-undo-highlight-face))
+                  (concat key " " label))))
+      (string-join (list (item "1" "Forget" 'forget)
+                         (item "2" "Archive" 'archive)
+                         (item "n" "Keep" 'keep))
+                   "   "))))
 
 (defconst decklet-audit--fixed-components
   '(decklet-audit--component-title
@@ -239,7 +162,7 @@ Highlights LABEL when CURRENT-DECISION equals DECISION."
   (decklet-audit--mark 'keep))
 
 (defun decklet-audit--on-quit ()
-  "Prompt to apply pending audit decisions when the audit buffer closes."
+  "Prompt to apply pending audit decisions."
   (let (forgotten-ids archived-ids kept-ids)
     (decklet-with-db
       (dolist (id decklet-audit--card-ids)
@@ -298,7 +221,7 @@ Highlights LABEL when CURRENT-DECISION equals DECISION."
             (buffer-list)))
 
 (defun decklet-audit--guard-review-start (&rest _args)
-  "Refuse starting normal review while an audit session is open."
+  "Signal an error if an audit session is open."
   (when-let* ((buf (decklet-audit--review-buffer)))
     (when (buffer-local-value 'decklet-audit-mode buf)
       (user-error "Quit the active Decklet audit session before reviewing"))))
@@ -307,11 +230,30 @@ Highlights LABEL when CURRENT-DECISION equals DECISION."
 ;; so guard it up front to protect pending audit decisions.
 (advice-add 'decklet-review :before #'decklet-audit--guard-review-start)
 
+(defun decklet-audit--start (ids)
+  "Open an audit session for card IDS."
+  (let* ((decisions (make-hash-table :test #'eql))
+         (queue-fn
+          (lambda ()
+            (seq-remove (lambda (id)
+                          (or (gethash id decisions)
+                              (not (decklet-get-card-word id))))
+                        ids)))
+         (decklet-review-buffer-name decklet-audit-buffer-name)
+         (decklet-review-queue-function queue-fn)
+         (decklet-review-start-hook
+          (cons (lambda ()
+                  (setq decklet-audit--card-ids ids
+                        decklet-audit--decisions decisions)
+                  (decklet-audit-mode 1))
+                decklet-review-start-hook)))
+    (decklet-review)))
+
 ;;;###autoload
 (defun decklet-audit ()
   "Audit mature review cards, farthest due date first.
-Switch to an open audit session if one exists, and refuse to start while
-a normal review session is active."
+Switch to an open audit session if one exists, or error if a normal
+review session is active."
   (interactive)
   (let ((buf (decklet-audit--review-buffer)))
     (cond
@@ -320,26 +262,9 @@ a normal review session is active."
      (buf
       (user-error "Quit the active Decklet review session before auditing"))
      (t
-      (let ((ids (decklet-with-db (decklet-audit--select-card-ids))))
-        (if (null ids)
-            (message "No review cards to audit")
-          (let* ((decisions (make-hash-table :test #'eql))
-                 (queue-fn
-                  (lambda ()
-                    (seq-remove
-                     (lambda (id)
-                       (or (gethash id decisions)
-                           (not (decklet-get-card-word id))))
-                     ids)))
-                 (decklet-review-buffer-name decklet-audit-buffer-name)
-                 (decklet-review-queue-function queue-fn)
-                 (decklet-review-start-hook
-                  (cons (lambda ()
-                          (setq decklet-audit--card-ids ids
-                                decklet-audit--decisions decisions)
-                          (decklet-audit-mode 1))
-                        decklet-review-start-hook)))
-            (decklet-review))))))))
+      (if-let* ((ids (decklet-with-db (decklet-audit--select-card-ids))))
+          (decklet-audit--start ids)
+        (message "No review cards to audit"))))))
 
 (provide 'decklet-audit)
 ;;; decklet-audit.el ends here

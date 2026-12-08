@@ -28,7 +28,6 @@
 
 (require 'ansi-color)
 (require 'calendar)
-(require 'cl-lib)
 
 (require 'decklet)
 
@@ -47,8 +46,7 @@
 
 (defcustom decklet-calendar-thresholds
   '(25 50 75)
-  "Three ascending due counts that start levels 2, 3 and 4.
-A date with fewer cards than the first uses level 1."
+  "Three ascending due counts dividing non-zero dates into four levels."
   :type '(list (integer :tag "level 1 <")
                (integer :tag "level 2 <")
                (integer :tag "level 3 <"))
@@ -82,8 +80,8 @@ A date with fewer cards than the first uses level 1."
   "Face for dates with very many due cards (level 4)."
   :group 'decklet-calendar)
 
-(defvar decklet-calendar--due-counts (make-hash-table :test 'equal)
-  "Cache of due-card counts keyed by calendar date.")
+(defvar-local decklet-calendar--due-counts nil
+  "Cached due-card counts for this calendar buffer, keyed by calendar date.")
 
 ;; Internal functions
 
@@ -98,48 +96,30 @@ A date with fewer cards than the first uses level 1."
 
 (defun decklet-calendar--due-counts-by-date ()
   "Get a hash table mapping due dates to card counts.
-Dates follow the review day defined by `decklet-day-rollover-hour'."
+Dates follow the review day defined by `decklet-day-rollover-hour'.
+Overdue cards fold into today so they remain visible."
   (let* ((due-counts (make-hash-table :test 'equal))
          (day-start (decklet-day-start-time))
          (cutoff (time-add day-start (days-to-time decklet-calendar-days-ahead)))
          (day-start-ts (format-time-string "%FT%TZ" day-start t))
          (cutoff-ts (format-time-string "%FT%TZ" cutoff t))
          (offset (format "%+d hours" (- decklet-day-rollover-hour)))
-         (rows nil)
-         (overdue-count 0))
-    (decklet-with-db
-      (setq rows
-            (decklet-db-select
-             "SELECT date(due, 'localtime', ?) AS due_date, COUNT(*)
-                FROM cards
-               WHERE archived_at IS NULL
-                 AND last_review IS NOT NULL
-                 AND due >= ?
-                 AND due < ?
-               GROUP BY due_date;"
-             (list offset day-start-ts cutoff-ts)))
-      (setq overdue-count
-            (caar (decklet-db-select
-                   "SELECT COUNT(*) FROM cards
-                     WHERE archived_at IS NULL
-                       AND last_review IS NOT NULL
-                       AND due < ?;"
-                   (list day-start-ts)))))
+         ;; Clamp due timestamps up to today's start so overdue cards land on today.
+         (rows (decklet-with-db
+                 (decklet-db-select
+                  "SELECT date(MAX(due, ?), 'localtime', ?) AS due_date, COUNT(*)
+                     FROM cards
+                    WHERE archived_at IS NULL
+                      AND last_review IS NOT NULL
+                      AND due < ?
+                    GROUP BY due_date;"
+                  (list day-start-ts offset cutoff-ts)))))
     ;; Rows hold one YYYY-MM-DD local date each.  Calendar dates are
     ;; (MONTH DAY YEAR).
     (pcase-dolist (`(,date-string ,count) rows)
       (pcase-let ((`(,year ,month ,day)
                    (mapcar #'string-to-number (split-string date-string "-"))))
         (puthash (list month day year) count due-counts)))
-    ;; Overdue cards are shown on today so they remain visible.  Today
-    ;; is the review day, which can differ from the calendar's today.
-    (when (> overdue-count 0)
-      (let ((today (decode-time day-start)))
-        (cl-incf (gethash (list (decoded-time-month today)
-                                (decoded-time-day today)
-                                (decoded-time-year today))
-                          due-counts 0)
-                 overdue-count)))
     due-counts))
 
 (defconst decklet-calendar--level-faces
@@ -149,42 +129,37 @@ Dates follow the review day defined by `decklet-day-rollover-hour'."
     decklet-calendar-level-4-face)
   "Faces this package marks calendar dates with.")
 
-(defun decklet-calendar--clear-cache ()
-  "Clear cached due-card counts when the database disconnects."
-  (clrhash decklet-calendar--due-counts))
-
-(add-hook 'decklet-db-pre-disconnect-hook #'decklet-calendar--clear-cache)
-
 ;;;###autoload
 (defun decklet-calendar-mark-due-dates ()
   "Mark dates with due cards on the calendar."
   (interactive)
-  (let ((buffer (get-buffer calendar-buffer)))
-    (unless buffer
-      (when (called-interactively-p 'any)
-        (user-error "Calendar buffer is not open")))
-    (when buffer
-      (setq decklet-calendar--due-counts (decklet-calendar--due-counts-by-date))
-      (with-current-buffer buffer
-        ;; Remove only this package's overlays so holiday and diary marks stay.
-        (dolist (overlay (overlays-in (point-min) (point-max)))
-          (when (memq (overlay-get overlay 'face) decklet-calendar--level-faces)
-            (delete-overlay overlay)))
-        (when (boundp 'displayed-month)
-          (maphash (lambda (date count)
-                     (when (calendar-date-is-visible-p date)
-                       (calendar-mark-visible-date
-                        date (decklet-calendar--get-face-for-count count))))
-                   decklet-calendar--due-counts)))
-      (when (called-interactively-p 'any)
-        (message "Marked dates with due cards")))))
+  (if-let* ((buffer (get-buffer calendar-buffer)))
+      (let ((counts (decklet-calendar--due-counts-by-date)))
+        (with-current-buffer buffer
+          (setq decklet-calendar--due-counts counts)
+          ;; Remove only this package's overlays so holiday and diary marks stay.
+          (dolist (overlay (overlays-in (point-min) (point-max)))
+            (when (memq (overlay-get overlay 'face) decklet-calendar--level-faces)
+              (delete-overlay overlay)))
+          (when (boundp 'displayed-month)
+            (maphash (lambda (date count)
+                       (when (calendar-date-is-visible-p date)
+                         (calendar-mark-visible-date
+                          date (decklet-calendar--get-face-for-count count))))
+                     counts)))
+        (when (called-interactively-p 'any)
+          (message "Marked dates with due cards")))
+    (when (called-interactively-p 'any)
+      (user-error "Calendar buffer is not open"))))
 
 ;;;###autoload
 (defun decklet-calendar-show-due-count-at-date ()
   "Show the number of cards due on the selected date."
   (interactive)
   (let* ((date (calendar-cursor-to-date))
-         (count (gethash date decklet-calendar--due-counts 0)))
+         (count (if decklet-calendar--due-counts
+                    (gethash date decklet-calendar--due-counts 0)
+                  0)))
     (if (> count 0)
         (message "%d card%s due on %s"
                  count

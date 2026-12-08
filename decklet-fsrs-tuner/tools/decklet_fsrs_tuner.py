@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import tempfile
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -114,28 +113,6 @@ def compute_parameters(review_logs) -> list[float]:
     return [float(x) for x in params]
 
 
-def write_json_atomic(path: Path, payload: dict) -> None:
-    """Write PAYLOAD as indented JSON to PATH atomically."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            delete=False,
-        ) as fh:
-            temp_path = Path(fh.name)
-            json.dump(payload, fh, indent=2)
-            fh.write("\n")
-        temp_path.replace(path)
-        temp_path = None
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
-
-
 def main() -> int:
     args = parse_args()
     log_path = Path(args.log).expanduser().resolve()
@@ -181,11 +158,9 @@ def main() -> int:
         "log_file": str(log_path),
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
-    write_json_atomic(out_path, payload)
-    print(
-        f"TUNE_RESULT effective={len(effective_records)} cards={len(by_card)} "
-        f"voided={len(voided_ids)} output={out_path}"
-    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote tuned parameters to {out_path}")
     return 0
 
 

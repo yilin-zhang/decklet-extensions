@@ -34,13 +34,6 @@
   "Local Kokoro pronunciation generation for Decklet."
   :group 'decklet)
 
-(defcustom decklet-tts-kokoro-project-directory
-  (file-name-directory
-   (or load-file-name (locate-library "decklet-tts-kokoro") default-directory))
-  "Directory containing the decklet-tts-kokoro project."
-  :type 'directory
-  :group 'decklet-tts-kokoro)
-
 (defcustom decklet-tts-kokoro-model-directory "~/Models/Kokoro-82M/"
   "Directory containing the local Kokoro model and voices."
   :type 'directory
@@ -56,16 +49,6 @@ A relative name is resolved against `decklet-directory'."
   "Directory for Kokoro audio, keyed by card id.
 A relative name is resolved against `decklet-directory'."
   :type 'directory
-  :group 'decklet-tts-kokoro)
-
-(defcustom decklet-tts-kokoro-command "uv"
-  "Command used to invoke the Python project."
-  :type 'string
-  :group 'decklet-tts-kokoro)
-
-(defcustom decklet-tts-kokoro-cli-name "decklet-tts-kokoro"
-  "Python CLI entrypoint invoked through `decklet-tts-kokoro-command'."
-  :type 'string
   :group 'decklet-tts-kokoro)
 
 (defcustom decklet-tts-kokoro-accent "en-us"
@@ -88,27 +71,15 @@ A relative name is resolved against `decklet-directory'."
   :type 'number
   :group 'decklet-tts-kokoro)
 
-(defcustom decklet-tts-kokoro-ffmpeg-command "ffmpeg"
-  "FFmpeg executable used to encode generated MP3 files."
-  :type 'string
-  :group 'decklet-tts-kokoro)
-
-(defcustom decklet-tts-kokoro-trim-threshold "-55dB"
-  "Silence threshold used to trim the beginning of generated audio."
-  :type 'string
-  :group 'decklet-tts-kokoro)
-
-(defcustom decklet-tts-kokoro-trim-keep 0.03
-  "Seconds of leading silence retained after onset trimming."
-  :type 'number
-  :group 'decklet-tts-kokoro)
-
 (defcustom decklet-tts-kokoro-display-log t
-  "Whether long-running commands pop up the Kokoro log buffer.
-Generation can take many minutes, and the log shows its progress.
-Short commands never show it."
+  "Whether long-running commands pop up the Kokoro log buffer."
   :type 'boolean
   :group 'decklet-tts-kokoro)
+
+(defconst decklet-tts-kokoro--project-directory
+  (file-name-directory
+   (or load-file-name (locate-library "decklet-tts-kokoro") default-directory))
+  "Directory containing the decklet-tts-kokoro Python project.")
 
 (defvar decklet-tts-kokoro--buffer-name "*Decklet Kokoro TTS*"
   "Buffer used for Kokoro subprocess output.")
@@ -126,8 +97,7 @@ Short commands never show it."
   (decklet-card-sidecar-file (decklet-tts-kokoro-audio-dir) card-id "mp3"))
 
 (defun decklet-tts-kokoro-audio-resolver (card-id _word)
-  "Return the Kokoro audio path for CARD-ID.
-WORD is accepted for the `decklet-audio' resolver contract."
+  "Return the Kokoro audio path for CARD-ID."
   (decklet-tts-kokoro-audio-path card-id))
 
 (defun decklet-tts-kokoro--args (subcommand)
@@ -135,7 +105,7 @@ WORD is accepted for the `decklet-audio' resolver contract."
   ;; Without `--no-sync', uv re-resolves the project, and under
   ;; `--offline' that fails once the uv cache drops the en-core-web-sm
   ;; wheel, even though it is installed.
-  (list "run" "--no-sync" "--offline" decklet-tts-kokoro-cli-name subcommand
+  (list "run" "--no-sync" "--offline" "decklet-tts-kokoro" subcommand
         "--db" (decklet-db-file)
         "--manifest" (decklet-tts-kokoro-manifest-path)
         "--out-dir" (decklet-tts-kokoro-audio-dir)
@@ -143,46 +113,34 @@ WORD is accepted for the `decklet-audio' resolver contract."
         "--voice" decklet-tts-kokoro-voice
         "--accent" decklet-tts-kokoro-accent
         "--device" decklet-tts-kokoro-device
-        "--speed" (number-to-string decklet-tts-kokoro-speed)
-        "--ffmpeg" decklet-tts-kokoro-ffmpeg-command
-        (format "--trim-threshold=%s" decklet-tts-kokoro-trim-threshold)
-        "--trim-keep" (number-to-string decklet-tts-kokoro-trim-keep)))
+        "--speed" (number-to-string decklet-tts-kokoro-speed)))
 
 (defun decklet-tts-kokoro--display-log (buffer)
-  "Display BUFFER and keep its window scrolled to incoming output.
-Does nothing when `decklet-tts-kokoro-display-log' is nil."
+  "Display BUFFER and keep its window scrolled to incoming output."
   (when decklet-tts-kokoro-display-log
-    ;; Read when the buffer is put into a window, so it has to be set
-    ;; before `display-buffer'.  It is what makes the window follow the
-    ;; tail of the output as it grows.
+    ;; Must be set before `display-buffer' so the window follows new output.
     (with-current-buffer buffer
       (setq-local window-point-insertion-type t))
     (when-let* ((window (display-buffer buffer)))
-      ;; The buffer is reused across runs, so window point can land in
-      ;; the middle of an earlier run's output.
       (with-selected-window window
         (goto-char (point-max))))))
 
 (defun decklet-tts-kokoro--start (name args success-message &optional show-log)
-  "Start subprocess NAME with ARGS and report SUCCESS-MESSAGE.
-With SHOW-LOG non-nil, display the log buffer while the command runs
-so its per-card progress lines are visible, subject to
-`decklet-tts-kokoro-display-log'."
+  "Start uv subprocess NAME with ARGS and report SUCCESS-MESSAGE.
+With SHOW-LOG non-nil, display the log buffer while the command runs."
   (let* ((default-directory
           (file-name-as-directory
-           (expand-file-name decklet-tts-kokoro-project-directory)))
+           (expand-file-name decklet-tts-kokoro--project-directory)))
          (buffer (get-buffer-create decklet-tts-kokoro--buffer-name))
          (active-process (get-process name)))
     (when (and active-process (process-live-p active-process))
       (user-error "%s is already running" name))
     (with-current-buffer buffer
       (goto-char (point-max))
-      (insert (format "\n[%s] %s %s\n"
+      (insert (format "\n[%s] uv %s\n"
                       (format-time-string "%Y-%m-%d %H:%M:%S")
-                      decklet-tts-kokoro-command
                       (mapconcat #'shell-quote-argument args " "))))
-    (let ((process (apply #'start-process name buffer
-                          decklet-tts-kokoro-command args)))
+    (let ((process (apply #'start-process name buffer "uv" args)))
       (set-process-query-on-exit-flag process nil)
       (when show-log
         (decklet-tts-kokoro--display-log buffer))
@@ -201,8 +159,8 @@ so its per-card progress lines are visible, subject to
 (defun decklet-tts-kokoro-install ()
   "Create or update the plugin-local Python environment with uv."
   (interactive)
-  (unless (executable-find decklet-tts-kokoro-command)
-    (user-error "%s executable not found" decklet-tts-kokoro-command))
+  (unless (executable-find "uv")
+    (user-error "Executable uv not found on PATH"))
   (decklet-tts-kokoro--start
    "decklet-tts-kokoro-install"
    (list "sync")
@@ -254,9 +212,7 @@ modifying files."
    t))
 
 (defun decklet-tts-kokoro--on-cards-changed (events)
-  "Move cached Kokoro audio for cards in EVENTS to the trash.
-Runs on delete and rename.  The Python CLI reconciles the manifest on
-the next sync."
+  "Move cached Kokoro audio for cards in EVENTS to the trash."
   (let ((delete-by-moving-to-trash t))
     (dolist (event events)
       (let ((path (decklet-tts-kokoro-audio-path (plist-get event :card-id))))

@@ -211,8 +211,7 @@ An unreadable lock reads as held by an unknown host."
 
 (defun decklet-icloud--check ()
   "Refuse the Decklet connection while the profile is out of sync.
-On success, write this machine's lock.  Installed on
-`decklet-db-pre-connect-hook' by `decklet-icloud-mode'."
+On success, write this machine's lock."
   (pcase-let ((`(,in-icloud . ,problems) (decklet-icloud--inspect)))
     (when in-icloud
       (if decklet-icloud--override
