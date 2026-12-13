@@ -85,7 +85,7 @@ this list wins."
 
 (defun decklet-images--target-path (card-id ext)
   "Return the target path for CARD-ID's image with extension EXT."
-  (decklet-card-sidecar-file (decklet-images--directory) card-id ext))
+  (expand-file-name (format "%d.%s" card-id ext) (decklet-images--directory)))
 
 (defun decklet-images-card-file (card-id)
   "Return the image file path for CARD-ID, or nil when no image exists.

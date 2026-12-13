@@ -117,7 +117,7 @@ With SHOW-LOG, display the log buffer while the command runs."
 
 (defun decklet-tts-edge-audio-path (card-id)
   "Return the Edge TTS audio path for CARD-ID."
-  (decklet-card-sidecar-file (decklet-tts-edge-audio-dir) card-id "mp3"))
+  (expand-file-name (format "%d.mp3" card-id) (decklet-tts-edge-audio-dir)))
 
 (defun decklet-tts-edge-audio-resolver (card-id _word)
   "Return the Edge TTS audio path for CARD-ID."
