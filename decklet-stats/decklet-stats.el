@@ -199,7 +199,7 @@ Shows RATING-COUNT effective ratings and VOIDED-COUNT voids."
      (format "%-12s%s\n" "Word:"
              (propertize word 'face '(decklet-color-word bold)))
      (format "%-12s%s\n" "State:"
-             (propertize (decklet-fsrs-state-string state) 'face state-face))
+             (propertize (decklet-state->string state) 'face state-face))
      (format "%-12s%s    Difficulty: %s\n" "Stability:" stab-str diff-str)
      (format "%-12s%s\n" "Last:"
              (propertize last-str 'face 'font-lock-comment-face))
