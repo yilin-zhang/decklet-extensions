@@ -33,7 +33,6 @@
 
 ;; Set by `calendar-generate' in the calendar buffer.
 (defvar displayed-month)
-(defvar displayed-year)
 
 (defgroup decklet-calendar nil
   "Calendar integration for Decklet."

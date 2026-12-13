@@ -64,9 +64,10 @@ Call it non-interactively through the user's running Emacs when possible. This
 respects `decklet-images-directory`, validates the card, replaces other image
 extensions atomically, and refreshes the Decklet UI.
 
-Before installation, query `(decklet-images-file WORD)` or otherwise inspect
-the image store. If an image already exists and replacement was not explicitly
-requested, leave the new file uninstalled and ask for confirmation.
+Before installation, check whether the card already has an image: look up the
+card id with `(decklet-with-db (decklet-get-card-id-by-word WORD))` and pass it
+to `(decklet-images-card-file CARD-ID)`. If an image already exists and
+replacement was not explicitly requested, leave the new file uninstalled and ask for confirmation.
 
 If a running Emacs is unavailable, keep the generated PNG in a stable path and
 report it so the user can run `M-x decklet-images-set-file` manually. Do not

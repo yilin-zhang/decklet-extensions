@@ -96,13 +96,6 @@ match in `decklet-images-extensions' wins."
                 (and (file-exists-p path) path)))
             decklet-images-extensions))
 
-(defun decklet-images-file (word)
-  "Return the image file path for WORD's card, or nil.
-Nil when WORD has no card or the card has no image."
-  (when-let* ((card-id (decklet-with-db
-                         (decklet-get-card-id-by-word word))))
-    (decklet-images-card-file card-id)))
-
 (defun decklet-images--delete (card-id)
   "Delete CARD-ID's image files and close any popup showing them."
   (dolist (buffer (buffer-list))
