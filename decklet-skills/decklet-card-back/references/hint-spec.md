@@ -44,4 +44,5 @@ back must exist before its hint can be written.
 Some cards already carry a hand-written hint, such as a plural note
 (`lice (plural)`), a Chinese gloss (`虞美人/丽春花`), or a sentence the user
 chose themselves. Generate a hint only where the column is NULL, and let the DB
-write enforce it with `AND hint IS NULL`.
+write enforce it with `AND hint IS NULL`.  The one exception is trimming an
+overlong imported passage that the user has approved; see `hint-trim.md`.

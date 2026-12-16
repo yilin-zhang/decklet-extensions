@@ -8,7 +8,7 @@ description: Generate thorough Emacs Org-mode card backs (one .org file per word
 Generate Org-mode card backs (`<decklet-dir>/card-backs/<normalized>.org`) and
 paired hints (`<normalized>.hint`) in parallel batches, then write them into
 Decklet's SQLite DB on confirmation. Non-empty `back` and `hint` columns are
-never overwritten.
+never overwritten, except for overlong hints that the user approves trimming.
 
 ## Resources
 
@@ -19,7 +19,10 @@ Resolve `<skill-dir>` from this file's location:
 - `references/card-spec.md`: card-back format, filename normalization, and hard
   requirements (passed to generation subagents).
 - `references/hint-spec.md`: hint extraction rules (passed to subagents).
+- `references/hint-trim.md`: flagging and trimming overlong existing hints
+  (such as Kindle highlights).
 - `scripts/write_back.py`: post-generation cleanup and safe DB write-back.
+- `scripts/hint_audit.py`: flag overlong hints and apply approved trims.
 
 ## Paths
 
@@ -49,7 +52,12 @@ Split the targets into **needs a back** (generate `.org` + `.hint` together)
 and **has a back but no hint** (derive `.hint` from existing `.org`). Report
 both counts and the chosen bucket before dispatching.
 
-### 2. Ask about review
+Also audit the targets' **existing** hints for overlong passages, following
+`references/hint-trim.md`.  Write the words to `audit-words.txt` in the batch
+directory.  When the user asks about new cards, audit every new card, not only
+the ones missing a back.
+
+### 2. Ask about review and hint trims
 
 Ask once up front:
 
@@ -57,6 +65,11 @@ Ask once up front:
 
 Hints are filled by default wherever empty. Mention their count alongside the
 backs count so the user can opt out if desired.
+
+If the audit flagged any hints, ask about trimming them in the same message,
+following `references/hint-trim.md`.  Show each proposed trim next to the
+original.  Generation does not depend on the answer, so dispatch the batches
+without waiting for it.
 
 ### 3. Batch and dispatch in waves
 
@@ -130,6 +143,9 @@ python3 <skill-dir>/scripts/write_back.py \
   --db <db-file> \
   --words-file /tmp/decklet-batches/<ts>/all-words.txt
 ```
+
+Apply any trims the user approved with `scripts/hint_audit.py apply`, as
+described in `references/hint-trim.md`.
 
 Report how many `back` and `hint` rows were updated, confirm a backup was made,
 and remind the user to press `g` in any open Decklet buffer to refresh. Never
