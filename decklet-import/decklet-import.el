@@ -88,21 +88,26 @@ ROWS should be a list of (STEM WORD USAGE)."
   (let ((groups (make-hash-table :test #'equal))
         stems-rev)
     (dolist (row rows)
-      (pcase-let ((`(,stem ,word ,usage) row))
-        (when (eq (gethash stem groups :missing) :missing)
-          (puthash stem nil groups)
-          (push stem stems-rev))
-        ;; A word looked up without context has no usage to show.
-        (when (and decklet-import-kindle-usage
-                   (not (string-empty-p usage)))
-          ;; Wrap WORD in asterisks.  A word written in lowercase
-          ;; matches any case.  Otherwise its case must match exactly.
-          (let* ((case-fold-search (string= word (downcase word)))
-                 (hint (replace-regexp-in-string
+      (pcase-let* ((`(,raw-stem ,word ,usage) row)
+                   (stem (if (string-empty-p raw-stem) word raw-stem)))
+        (unless (string-empty-p stem)
+          (when (eq (gethash stem groups :missing) :missing)
+            (puthash stem nil groups)
+            (push stem stems-rev))
+          ;; A word looked up without context has no usage to show.
+          (when (and decklet-import-kindle-usage
+                     (not (string-empty-p usage)))
+            (let ((hint
+                   (if (string-empty-p word)
+                       usage
+                     ;; Wrap WORD in asterisks.  A word written in lowercase
+                     ;; matches any case.  Otherwise its case must match exactly.
+                     (let ((case-fold-search (string= word (downcase word))))
+                       (replace-regexp-in-string
                         (format "\\b%s\\b" (regexp-quote word))
-                        "*\\&*" usage t nil)))
-            (unless (member hint (gethash stem groups))
-              (push hint (gethash stem groups)))))))
+                        "*\\&*" usage t nil)))))
+              (unless (member hint (gethash stem groups))
+                (push hint (gethash stem groups))))))))
     (let (lines)
       (dolist (stem (nreverse stems-rev))
         (push stem lines)
@@ -141,8 +146,9 @@ ROWS should be a list of (STEM WORD USAGE)."
                  (sqlite-select db "SELECT Text FROM WordList ORDER BY rowid;"))))
         (words nil))
     (dolist (row rows)
-      ;; Kobo sometimes keeps a trailing comma on saved words.
-      (let ((word (string-remove-suffix "," (or (car row) ""))))
+      ;; Kobo sometimes keeps a trailing comma, surrounding spaces, or newlines.
+      (let* ((raw (replace-regexp-in-string "[\r\n]+" " " (or (car row) "")))
+             (word (string-trim (string-remove-suffix "," (string-trim raw)))))
         (unless (string-empty-p word)
           (push word words))))
     (seq-uniq (nreverse words))))

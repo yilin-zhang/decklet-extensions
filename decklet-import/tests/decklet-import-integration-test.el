@@ -14,7 +14,10 @@
                 ("lucid" "lucid" "Lucid writing")
                 ("lucid" "lucid" "A lucid dream")
                 ("iphone" "iPhone" "Iphone iPhone IPHONE")
-                ("bare" "bare" ""))))
+                ("bare" "bare" "")
+                ("" "fallback" "A fallback example")
+                ("onlystem" "" "No highlight target")
+                ("" "" "Orphan usage"))))
     (let ((decklet-import-kindle-usage t))
       (should
        (equal (decklet-import--kindle-rows->batch-lines rows)
@@ -25,11 +28,15 @@
                 "# *Dirt* road"
                 "iphone"
                 "# Iphone *iPhone* IPHONE"
-                "bare"))))
+                "bare"
+                "fallback"
+                "# A *fallback* example"
+                "onlystem"
+                "# No highlight target"))))
     (let ((decklet-import-kindle-usage nil))
       (should
        (equal (decklet-import--kindle-rows->batch-lines rows)
-              '("lucid" "dirt" "iphone" "bare"))))))
+              '("lucid" "dirt" "iphone" "bare" "fallback" "onlystem"))))))
 
 (ert-deftest decklet-import-integration/kindle-imports-and-clears-through-core ()
   "Calling `decklet-import-kindle' opens the batch buffer, imports cards, and clears vocab.db."
@@ -69,6 +76,22 @@
               (should-not (sqlite-select check "SELECT * FROM LOOKUPS;"))
               (should-not (sqlite-select check "SELECT * FROM BOOK_INFO;")))
           (sqlite-close check))))))
+
+(ert-deftest decklet-import-integration/kobo-normalizes-and-deduplicates-words ()
+  "Kobo reader strips trailing commas, trims whitespace, and collapses newlines."
+  (decklet-test--with-temp-db
+    (let* ((kobo-db (expand-file-name "KoboReader.sqlite" decklet-directory))
+           (db (sqlite-open kobo-db)))
+      (unwind-protect
+          (progn
+            (sqlite-execute db "CREATE TABLE WordList (Text TEXT);")
+            (sqlite-execute db "INSERT INTO WordList VALUES ('  lucid,  ');")
+            (sqlite-execute db "INSERT INTO WordList VALUES ('two\nwords');")
+            (sqlite-execute db "INSERT INTO WordList VALUES ('lucid');")
+            (sqlite-execute db "INSERT INTO WordList VALUES (' , ');"))
+        (sqlite-close db))
+      (should (equal '("lucid" "two words")
+                     (decklet-import--kobo-read-words kobo-db))))))
 
 (provide 'decklet-import-integration-test)
 ;;; decklet-import-integration-test.el ends here

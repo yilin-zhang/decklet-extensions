@@ -136,5 +136,31 @@
         (decklet-db--disconnect)
         (delete-directory root t)))))
 
+(ert-deftest decklet-switch-integration/rolls-back-on-error ()
+  "An error in `:vars' or `:on-switch' leaves the previous deck intact."
+  (decklet-test--with-temp-db
+    (let* ((root (make-temp-file "decklet-switch-rollback-" t))
+           (dir-a (expand-file-name "a/" root))
+           (dir-b (expand-file-name "b/" root))
+           (saved-retention decklet-desired-retention)
+           (decklet-switch-current nil)
+           (decklet-switch-after-hook nil)
+           (decklet-switch--applied-vars nil)
+           (decklet-switch-decks
+            `(("a" :directory ,dir-a :vars ((decklet-desired-retention . 0.85)))
+              ("b" :directory ,dir-b
+               :vars ((decklet-desired-retention . 0.95))
+               :on-switch ,(lambda () (error "Boom"))))))
+      (unwind-protect
+          (progn
+            (decklet-switch "a")
+            (should-error (decklet-switch "b"))
+            (should (equal "a" decklet-switch-current))
+            (should (equal dir-a (default-value 'decklet-directory)))
+            (should (= 0.85 decklet-desired-retention)))
+        (decklet-switch--restore-vars)
+        (set-default 'decklet-desired-retention saved-retention)
+        (delete-directory root t)))))
+
 (provide 'decklet-switch-integration-test)
 ;;; decklet-switch-integration-test.el ends here
