@@ -71,5 +71,35 @@
         (should (= 1 (gethash day-plus-2 counts)))
         (should (= 3 (hash-table-count counts)))))))
 
+(ert-deftest decklet-calendar-integration/cutoff-stays-at-rollover-across-dst ()
+  "Adding calendar days keeps the cutoff at `decklet-day-rollover-hour' across DST."
+  (let ((old-tz (getenv "TZ")))
+    (unwind-protect
+        (progn
+          (setenv "TZ" "America/Los_Angeles")
+          (let* ((before-dst (encode-time '(0 0 4 1 3 2026 nil -1 nil)))
+                 (cutoff (decklet-calendar--add-days before-dst 10))
+                 (dt (decode-time cutoff)))
+            (should (= 11 (decoded-time-day dt)))
+            (should (= 4 (decoded-time-hour dt)))))
+      (setenv "TZ" old-tz))))
+
+(ert-deftest decklet-calendar-integration/non-interactive-mark-tolerates-missing-db-and-errors ()
+  "Hook calls do not create a DB or abort calendar on pre-connect errors."
+  (decklet-test--with-temp-db
+    (let ((cal-buf (get-buffer-create calendar-buffer)))
+      (unwind-protect
+          (progn
+            ;; Missing DB is skipped without creating one.
+            (decklet-calendar-mark-due-dates)
+            (should-not (file-exists-p (decklet-db-file)))
+            ;; Pre-connect refusal does not signal out of the hook.
+            (decklet-with-db (decklet-add-card "lucid"))
+            (let ((decklet-db-pre-connect-hook
+                   (list (lambda () (user-error "iCloud busy")))))
+              (decklet-calendar-mark-due-dates)))
+        (when (buffer-live-p cal-buf)
+          (kill-buffer cal-buf))))))
+
 (provide 'decklet-calendar-integration-test)
 ;;; decklet-calendar-integration-test.el ends here

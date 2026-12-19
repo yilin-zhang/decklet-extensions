@@ -138,6 +138,31 @@
       (should (member "2026-10-23" keys))
       (should-not (member "2026-10-24" keys)))))
 
+(ert-deftest decklet-stats-test/heatmap-totals-scope-to-window-and-legend-handles-low-one ()
+  "Heatmap footer totals only count displayed weeks, and low=1 avoids inverted ranges."
+  (decklet-stats-test--with-tz "UTC0"
+    (let* ((decklet-day-rollover-hour 0)
+           (calendar-week-start-day 0)
+           (events (list (decklet-stats-test--rated 1 100 3 "2025-01-05T12:00:00Z")
+                         (decklet-stats-test--rated 2 100 3 "2025-01-05T13:00:00Z")
+                         (decklet-stats-test--rated 3 100 3 "2025-01-05T14:00:00Z")
+                         (decklet-stats-test--rated 4 100 3 "2026-04-15T12:00:00Z"))))
+      (cl-letf (((symbol-function 'decklet-day-start-time)
+                 (lambda (&optional time)
+                   (let ((tm (or time (date-to-time "2026-04-15T12:00:00Z"))))
+                     (let ((dt (decode-time tm t)))
+                       (encode-time (list 0 0 0 (decoded-time-day dt)
+                                          (decoded-time-month dt)
+                                          (decoded-time-year dt)
+                                          nil nil t)))))))
+        (let ((rendered (with-temp-buffer
+                          (decklet-stats--render-heatmap events 2)
+                          (buffer-string))))
+          (should (string-match-p "Total: 1 review across 1 active day" rendered))
+          (should (string-match-p "Peak: 1 on 2026-04-15" rendered))))))
+  (let ((decklet-stats-heatmap-thresholds '(1 5 10)))
+    (should-not (string-match-p "1-0" (decklet-stats--heatmap-legend)))))
+
 (provide 'decklet-stats-test)
 
 ;;; decklet-stats-test.el ends here

@@ -93,13 +93,24 @@
      ((< count high) 'decklet-calendar-level-3-face)
      (t 'decklet-calendar-level-4-face))))
 
+(defun decklet-calendar--add-days (time days)
+  "Return TIME shifted forward by DAYS calendar days at the same local clock."
+  (let ((dt (decode-time time)))
+    (encode-time (list (decoded-time-second dt)
+                       (decoded-time-minute dt)
+                       (decoded-time-hour dt)
+                       (+ (decoded-time-day dt) days)
+                       (decoded-time-month dt)
+                       (decoded-time-year dt)
+                       nil -1 nil))))
+
 (defun decklet-calendar--due-counts-by-date ()
   "Get a hash table mapping due dates to card counts.
 Dates follow the review day defined by `decklet-day-rollover-hour'.
 Overdue cards fold into today so they remain visible."
   (let* ((due-counts (make-hash-table :test 'equal))
          (day-start (decklet-day-start-time))
-         (cutoff (time-add day-start (days-to-time decklet-calendar-days-ahead)))
+         (cutoff (decklet-calendar--add-days day-start decklet-calendar-days-ahead))
          (day-start-ts (format-time-string "%FT%TZ" day-start t))
          (cutoff-ts (format-time-string "%FT%TZ" cutoff t))
          (offset (format "%+d hours" (- decklet-day-rollover-hour)))
@@ -132,24 +143,36 @@ Overdue cards fold into today so they remain visible."
 (defun decklet-calendar-mark-due-dates ()
   "Mark dates with due cards on the calendar."
   (interactive)
-  (if-let* ((buffer (get-buffer calendar-buffer)))
-      (let ((counts (decklet-calendar--due-counts-by-date)))
-        (with-current-buffer buffer
-          (setq decklet-calendar--due-counts counts)
-          ;; Remove only this package's overlays so holiday and diary marks stay.
-          (dolist (overlay (overlays-in (point-min) (point-max)))
-            (when (memq (overlay-get overlay 'face) decklet-calendar--level-faces)
-              (delete-overlay overlay)))
-          (when (boundp 'displayed-month)
-            (maphash (lambda (date count)
-                       (when (calendar-date-is-visible-p date)
-                         (calendar-mark-visible-date
-                          date (decklet-calendar--get-face-for-count count))))
-                     counts)))
-        (when (called-interactively-p 'any)
-          (message "Marked dates with due cards")))
-    (when (called-interactively-p 'any)
-      (user-error "Calendar buffer is not open"))))
+  (let ((interactive-p (called-interactively-p 'any)))
+    (if-let* ((buffer (get-buffer calendar-buffer)))
+        (when-let* ((counts
+                     (if interactive-p
+                         (decklet-calendar--due-counts-by-date)
+                       ;; Avoid creating an empty DB or breaking `calendar'
+                       ;; when a pre-connect hook (such as iCloud sync) refuses.
+                       (when (file-exists-p (decklet-db-file))
+                         (condition-case err
+                             (decklet-calendar--due-counts-by-date)
+                           (error
+                            (message "Decklet calendar: %s"
+                                     (error-message-string err))
+                            nil))))))
+          (with-current-buffer buffer
+            (setq decklet-calendar--due-counts counts)
+            ;; Remove only this package's overlays so holiday and diary marks stay.
+            (dolist (overlay (overlays-in (point-min) (point-max)))
+              (when (memq (overlay-get overlay 'face) decklet-calendar--level-faces)
+                (delete-overlay overlay)))
+            (when (boundp 'displayed-month)
+              (maphash (lambda (date count)
+                         (when (calendar-date-is-visible-p date)
+                           (calendar-mark-visible-date
+                            date (decklet-calendar--get-face-for-count count))))
+                       counts)))
+          (when interactive-p
+            (message "Marked dates with due cards")))
+      (when interactive-p
+        (user-error "Calendar buffer is not open")))))
 
 ;;;###autoload
 (defun decklet-calendar-show-due-count-at-date ()

@@ -323,7 +323,7 @@ days after today."
     (cl-flet ((item (glyph face label)
                 (concat (propertize glyph 'face face) " " label))
               (range (lo hi)
-                (if (= (1+ lo) hi)
+                (if (<= hi (1+ lo))
                     (number-to-string lo)
                   (format "%d-%d" lo (1- hi)))))
       (string-join
@@ -371,13 +371,16 @@ days after today."
         (insert "\n")
         (setq row-idx (1+ row-idx))))
 
-    ;; Totals and legend
-    (maphash (lambda (date count)
-               (setq total-reviews (+ total-reviews count)
-                     active-days (1+ active-days))
-               (when (> count peak-count)
-                 (setq peak-count count peak-date date)))
-             counts)
+    ;; Totals and legend (scoped to the displayed window)
+    (dolist (row rows)
+      (dolist (cell row)
+        (when cell
+          (pcase-let ((`(,date . ,count) cell))
+            (when (> count 0)
+              (setq total-reviews (+ total-reviews count)
+                    active-days (1+ active-days))
+              (when (> count peak-count)
+                (setq peak-count count peak-date date)))))))
     (insert "\n"
             (format "Total: %d review%s across %d active day%s"
                     total-reviews (if (= total-reviews 1) "" "s")
