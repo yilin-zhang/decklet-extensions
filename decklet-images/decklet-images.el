@@ -100,9 +100,7 @@ match in `decklet-images-extensions' wins."
   "Delete CARD-ID's image files and close any popup showing them."
   (dolist (buffer (buffer-list))
     (when (eql card-id (buffer-local-value 'decklet-images--card-id buffer))
-      (when-let* ((window (get-buffer-window buffer)))
-        (delete-window window))
-      (kill-buffer buffer)))
+      (quit-windows-on buffer t)))
   (dolist (ext decklet-images-extensions)
     (delete-file (decklet-images--target-path card-id ext))))
 

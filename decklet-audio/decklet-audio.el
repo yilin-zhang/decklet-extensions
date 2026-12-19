@@ -53,7 +53,8 @@ It is called with the file's absolute path."
   :group 'decklet-audio)
 
 (defcustom decklet-audio-mpv-socket
-  (expand-file-name "decklet-audio-mpv.sock" temporary-file-directory)
+  (expand-file-name (format "decklet-audio-mpv-%d.sock" (emacs-pid))
+                    temporary-file-directory)
   "Unix socket path used to control the long-lived mpv daemon."
   :type 'file
   :group 'decklet-audio)

@@ -53,7 +53,14 @@
           (should (string-suffix-p (format "%d.jpg" id) installed))
           (should-not (file-exists-p old-png))
           (should (decklet-images-edit-column-value (list :card-id id)))
-          (decklet-delete-card id)
+          ;; Deleting while the popup is the sole window must still delete the file.
+          (let ((popup (generate-new-buffer "*Decklet Image: lucid*")))
+            (with-current-buffer popup
+              (setq-local decklet-images--card-id id))
+            (switch-to-buffer popup)
+            (delete-other-windows)
+            (decklet-delete-card id)
+            (should-not (buffer-live-p popup)))
           (should-not (file-exists-p installed))
           (should-not (decklet-images-card-file id))
           (should (file-exists-p kept)))))))
