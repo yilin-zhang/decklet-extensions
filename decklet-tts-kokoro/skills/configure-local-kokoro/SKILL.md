@@ -16,7 +16,7 @@ Use these defaults unless the user's Elisp configuration overrides them:
 ```text
 Plugin: ~/.emacs.d/site-lisp/decklet-extensions/decklet-tts-kokoro
 Model:  ~/Models/Kokoro-82M
-Config: ~/.emacs.d/custom/custom-post.el
+Config: your Emacs init file
 ```
 
 Inspect `decklet-tts-kokoro-model-directory`,
@@ -37,7 +37,7 @@ Download only runtime model files through the authenticated Hugging Face CLI:
 
 ```sh
 hf download hexgrad/Kokoro-82M \
-  config.json kokoro-v1_0.pth 'voices/*.pt' \
+  config.json kokoro-v1_0.pth --include 'voices/*.pt' \
   --local-dir ~/Models/Kokoro-82M
 ```
 

@@ -20,6 +20,7 @@ import sqlite3
 # "(AmE)"/"(BrE)" label is not a new sentence.
 SENTENCE_BREAK = re.compile(r"[.!?][\"'”’)\]]?\s+(?=[\"“‘A-Z])")
 URL = re.compile(r"https?://|www\.")
+TARGET_SPAN = re.compile(r"\*[^*]+\*")
 
 
 def read_words(words_file: Path) -> list[str]:
@@ -83,7 +84,8 @@ def apply_trims(db_path: Path, trims: list[dict]) -> tuple[int, list[str]]:
     try:
         for trim in trims:
             word, old, new = trim["word"], trim["old"], trim["new"].strip()
-            if "*" not in new or plain(new) not in plain(old):
+            plain_new = plain(new)
+            if not TARGET_SPAN.search(new) or not plain_new or plain_new not in plain(old):
                 skipped.append(f"{word}: new hint is not an excerpt of the old one")
                 continue
             cur = conn.execute(
