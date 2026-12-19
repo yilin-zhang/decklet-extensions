@@ -120,7 +120,9 @@ strings describing why the profile is out of sync."
         (cons nil nil)
       (let (problems files-to-query)
         (dolist (file (list (decklet-db-file)
-                            (decklet-review-log-file)))
+                            (concat (decklet-db-file) "-journal")
+                            (decklet-review-log-file)
+                            (decklet-icloud--lock-path)))
           (cond
            ((file-exists-p file) (push file files-to-query))
            ;; iCloud replaces an evicted file with a hidden placeholder.
@@ -200,12 +202,13 @@ An unreadable lock reads as held by an unknown host."
     (setq decklet-icloud--lock-file file)))
 
 (defun decklet-icloud--release-lock ()
-  "Delete the session lock if this machine still holds it."
+  "Delete the session lock if this Emacs process still holds it."
   (when-let* ((file decklet-icloud--lock-file))
     (setq decklet-icloud--lock-file nil)
-    (when (equal (plist-get (decklet-icloud--read-lock file) :host)
-                 (decklet-icloud--host))
-      (delete-file file))))
+    (let ((lock (decklet-icloud--read-lock file)))
+      (when (and (equal (plist-get lock :host) (decklet-icloud--host))
+                 (eql (plist-get lock :pid) (emacs-pid)))
+        (ignore-errors (delete-file file))))))
 
 ;; Hooks
 
@@ -217,11 +220,20 @@ On success, write this machine's lock."
       (if decklet-icloud--override
           (setq decklet-icloud--override nil)
         (let ((lock (decklet-icloud--read-lock (decklet-icloud--lock-path))))
-          (when (and lock (not (equal (plist-get lock :host) (decklet-icloud--host))))
-            (push (format "Decklet is open on %s since %s"
-                          (plist-get lock :host)
-                          (or (plist-get lock :time) "an unknown time"))
-                  problems))
+          (when lock
+            (let ((host (plist-get lock :host))
+                  (pid (plist-get lock :pid))
+                  (since (or (plist-get lock :time) "an unknown time")))
+              (cond
+               ((not (equal host (decklet-icloud--host)))
+                (push (format "Decklet is open on %s since %s" host since)
+                      problems))
+               ((and (integerp pid)
+                     (/= pid (emacs-pid))
+                     (process-attributes pid))
+                (push (format "Decklet is open in another Emacs (PID %d) on %s since %s"
+                              pid host since)
+                      problems)))))
           (when problems
             (user-error "Decklet iCloud: %s (M-x decklet-icloud-override \
 to open anyway)"

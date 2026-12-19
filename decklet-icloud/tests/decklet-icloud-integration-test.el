@@ -52,9 +52,11 @@ Files not listed report as fully synced.")
              (progn ,@body)
            (decklet-icloud-mode -1))))))
 
-(defun decklet-icloud-test--write-lock (host)
-  "Write a session lock held by HOST."
-  (write-region (prin1-to-string (list :host host :time "2026-10-25T09:00:00"))
+(defun decklet-icloud-test--write-lock (host &optional pid)
+  "Write a session lock held by HOST and optional PID."
+  (write-region (prin1-to-string
+                 (append (list :host host :time "2026-10-25T09:00:00")
+                         (when pid (list :pid pid))))
                 nil (decklet-icloud--lock-path) nil 'silent))
 
 (ert-deftest decklet-icloud-integration/in-sync-connects-and-holds-lock ()
@@ -118,11 +120,34 @@ Files not listed report as fully synced.")
                               :host)))))
 
 (ert-deftest decklet-icloud-integration/own-stale-lock-is-taken-over ()
-  "A lock left behind by this machine does not block it."
+  "A lock left behind by a dead process on this machine does not block it."
   (decklet-icloud-test--with-profile
     (decklet-icloud-test--write-lock "this-mac")
     (decklet-db--ensure)
     (should decklet-db--conn)))
+
+(ert-deftest decklet-icloud-integration/live-same-host-pid-refuses ()
+  "A lock held by another live Emacs on this machine refuses the connection."
+  (decklet-icloud-test--with-profile
+    (let ((other-pid (1+ (emacs-pid))))
+      (decklet-icloud-test--write-lock "this-mac" other-pid)
+      (cl-letf (((symbol-function 'process-attributes)
+                 (lambda (pid) (when (= pid other-pid) '((comm . "Emacs"))))))
+        (let ((err (should-error (decklet-db--ensure) :type 'user-error)))
+          (should (string-match-p (format "PID %d" other-pid) (cadr err))))
+        (should-not decklet-db--conn)))))
+
+(ert-deftest decklet-icloud-integration/evicted-lock-refuses ()
+  "An evicted lock file placeholder refuses the connection."
+  (decklet-icloud-test--with-profile
+    (write-region "" nil (expand-file-name
+                          (concat "." decklet-icloud-lock-file-name ".icloud")
+                          (decklet-icloud--profile-directory))
+                  nil 'silent)
+    (setq decklet-icloud-test--states
+          (list (list decklet-icloud-lock-file-name :ubiquitous nil)))
+    (should-error (decklet-db--ensure) :type 'user-error)
+    (should-not decklet-db--conn)))
 
 (ert-deftest decklet-icloud-integration/profile-outside-icloud-is-ignored ()
   "A profile outside iCloud Drive connects without a lock."
