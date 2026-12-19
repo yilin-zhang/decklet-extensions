@@ -16,6 +16,7 @@ for playback.
        :lisp-dir "decklet-tts-edge"
        :rev :newest)
   :after decklet-audio
+  :demand t
   :custom
   ;; Audio folder. A relative name is inside `decklet-directory'.
   ;; (decklet-tts-edge-audio-directory "audio/tts-edge")

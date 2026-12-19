@@ -65,12 +65,13 @@ A relative name is resolved against `decklet-directory'."
 ;; Running the CLI
 
 (defun decklet-tts-edge--append-log (buffer line)
-  "Append LINE to BUFFER with a timestamp."
-  (with-current-buffer buffer
-    (goto-char (point-max))
-    (unless (bolp)
-      (insert "\n"))
-    (insert (format-time-string "[%Y-%m-%d %H:%M:%S] ") line "\n")))
+  "Append LINE to BUFFER with a timestamp, if BUFFER is still live."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (goto-char (point-max))
+      (unless (bolp)
+        (insert "\n"))
+      (insert (format-time-string "[%Y-%m-%d %H:%M:%S] ") line "\n"))))
 
 (defun decklet-tts-edge--display-log (buffer)
   "Display BUFFER and keep its window scrolled to incoming output."
@@ -106,7 +107,8 @@ With SHOW-LOG, display the log buffer while the command runs."
              (if (= code 0)
                  (message "%s" success-message)
                (message "%s failed (code %d)" name code)
-               (display-buffer buffer))))))
+               (when (buffer-live-p buffer)
+                 (display-buffer buffer)))))))
       process)))
 
 ;; Audio files

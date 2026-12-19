@@ -16,6 +16,7 @@ You need [`uv`](https://docs.astral.sh/uv/) on `PATH`.
        :lisp-dir "decklet-fsrs-tuner"
        :rev :newest)
   :after decklet
+  :demand t
   :custom
   ;; Where to save the tuned parameters. A relative name is inside
   ;; `decklet-directory'.
@@ -34,7 +35,7 @@ the Python environment.
 
 | Key or command | Description |
 |---|---|
-| `M-x decklet-fsrs-tuner-run` | Tune in the background, then offer to apply the result |
+| `M-x decklet-fsrs-tuner-run` | Tune in the background (auto-applies when `decklet-fsrs-tuner-auto-apply` is non-nil) |
 | `M-x decklet-fsrs-tuner-apply` | Apply the saved parameters now |
 
 Tuning needs at least `decklet-fsrs-tuner-min-reviews` reviews in the log. New

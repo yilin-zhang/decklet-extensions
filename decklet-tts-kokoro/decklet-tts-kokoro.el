@@ -152,7 +152,8 @@ With SHOW-LOG non-nil, display the log buffer while the command runs."
              (if (= 0 code)
                  (message "%s" success-message)
                (message "Decklet Kokoro command failed (code %d)" code)
-               (display-buffer (process-buffer proc)))))))
+               (when (buffer-live-p buffer)
+                 (display-buffer buffer)))))))
       process)))
 
 ;;;###autoload

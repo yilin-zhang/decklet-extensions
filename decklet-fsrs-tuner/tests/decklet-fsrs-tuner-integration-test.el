@@ -50,5 +50,27 @@
           (should-not (decklet-fsrs-tuner-apply))
           (should (eq decklet-fsrs-parameters :unchanged)))))))
 
+(ert-deftest decklet-fsrs-tuner-integration/sentinel-handles-killed-buffer-and-deck-switch ()
+  "Sentinel survives a killed log buffer and skips apply after a deck switch."
+  (decklet-test--with-temp-db
+    (let* ((decklet-fsrs-tuner-auto-apply t)
+           (decklet-fsrs-parameters :original)
+           (decklet-fsrs-tuner--applied-file nil)
+           (sentinel nil)
+           (fake-proc 'fake-proc))
+      (cl-letf (((symbol-function 'start-process)
+                 (lambda (&rest _) fake-proc))
+                ((symbol-function 'set-process-query-on-exit-flag) #'ignore)
+                ((symbol-function 'set-process-sentinel)
+                 (lambda (_proc fn) (setq sentinel fn)))
+                ((symbol-function 'process-status) (lambda (_) 'exit))
+                ((symbol-function 'process-exit-status) (lambda (_) 0)))
+        (decklet-fsrs-tuner-run)
+        (kill-buffer decklet-fsrs-tuner--run-buffer-name)
+        ;; Simulate switching to another deck before tuning completes.
+        (let ((decklet-directory (expand-file-name "other-deck/" tmp-dir)))
+          (funcall sentinel fake-proc "finished\n")
+          (should (eq decklet-fsrs-parameters :original)))))))
+
 (provide 'decklet-fsrs-tuner-integration-test)
 ;;; decklet-fsrs-tuner-integration-test.el ends here

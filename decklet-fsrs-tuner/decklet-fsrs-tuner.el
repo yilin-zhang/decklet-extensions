@@ -135,15 +135,18 @@ available or it could not be parsed."
 ;;;###autoload
 (defun decklet-fsrs-tuner-run ()
   "Run the FSRS parameter tuner asynchronously.
-On success, offer to apply the new parameters immediately."
+On success, apply the new parameters automatically when
+`decklet-fsrs-tuner-auto-apply' is non-nil and the same deck is still
+active."
   (interactive)
   (let* ((default-directory (file-name-as-directory
                              (expand-file-name decklet-fsrs-tuner--project-directory)))
          (buffer (get-buffer-create decklet-fsrs-tuner--run-buffer-name))
          (active-process (get-process "decklet-fsrs-tuner"))
+         (output-file (decklet-fsrs-tuner--output-file))
          (args (list "run" "decklet-fsrs-tuner"
                      "--log" (decklet-review-log-file)
-                     "--output" (decklet-fsrs-tuner--output-file)
+                     "--output" output-file
                      "--min-reviews" (number-to-string
                                       decklet-fsrs-tuner-min-reviews))))
     (when (and active-process (process-live-p active-process))
@@ -156,14 +159,20 @@ On success, offer to apply the new parameters immediately."
        (lambda (proc _event)
          (when (memq (process-status proc) '(exit signal))
            (let ((exit-code (process-exit-status proc)))
-             (decklet-fsrs-tuner--append-log
-              (format "Done: exit code %d" exit-code))
+             (when (buffer-live-p buffer)
+               (decklet-fsrs-tuner--append-log
+                (format "Done: exit code %d" exit-code)))
              (if (= 0 exit-code)
-                 (when (y-or-n-p "Decklet FSRS tuner finished.  Apply new parameters now? ")
-                   (decklet-fsrs-tuner-apply))
+                 (if (and decklet-fsrs-tuner-auto-apply
+                          (equal output-file (decklet-fsrs-tuner--output-file))
+                          (decklet-fsrs-tuner-apply))
+                     (message "Decklet FSRS tuner finished; applied parameters from %s"
+                              output-file)
+                   (message "Decklet FSRS tuner finished; run `decklet-fsrs-tuner-apply' to apply"))
                (message "Decklet FSRS tuner failed (exit %d); see %s"
                         exit-code decklet-fsrs-tuner--run-buffer-name)
-               (display-buffer (process-buffer proc)))))))
+               (when (buffer-live-p buffer)
+                 (display-buffer buffer)))))))
       (message "Decklet FSRS tuner started..."))))
 
 ;; Auto-apply cached parameters on load and when switching decks.
