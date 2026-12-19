@@ -114,5 +114,26 @@
             (should-error (decklet-audit) :type 'user-error))
         (decklet-review-quit)))))
 
+(ert-deftest decklet-audit-integration/disables-cloze-mode-on-start ()
+  "Audit disables `decklet-cloze-mode' hooked onto `decklet-review-mode-hook'."
+  (require 'decklet-cloze)
+  (decklet-test--with-temp-db
+    (let* ((far (decklet-test--add-card-meta
+                 "far" :state :review :stability 400.0
+                 :due (decklet-audit-test--due-days 400)))
+           (decklet-audit-limit 20)
+           (decklet-audit-min-days-until-due 365)
+           (decklet-review-mode-hook
+            (cons #'decklet-cloze-mode decklet-review-mode-hook)))
+      (decklet-set-card-hint far "a *far* horizon")
+      (unwind-protect
+          (progn
+            (decklet-audit)
+            (with-current-buffer decklet-audit-buffer-name
+              (should decklet-audit-mode)
+              (should-not decklet-cloze-mode)
+              (should-not decklet-cloze--presentation)))
+        (decklet-review-quit)))))
+
 (provide 'decklet-audit-integration-test)
 ;;; decklet-audit-integration-test.el ends here

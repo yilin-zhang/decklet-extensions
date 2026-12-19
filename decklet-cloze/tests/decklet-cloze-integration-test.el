@@ -88,8 +88,10 @@
   "Default comparison ignores case, accents, and surrounding spaces."
   (pcase-dolist (`(,input ,answer ,expected)
                  '(("facade" "façade" t)
+                   ("façade" "facade" t)
                    ("FACADE" "façade" t)
                    ("façade" "façade" t)
+                   ("éa" "eá" t)
                    ("  naive  " "naïve" t)
                    ("secret ed" "secreted" nil)))
     (should (eq expected (and (decklet-cloze-default-compare input answer) t)))))
@@ -121,11 +123,11 @@
                (lambda (_prompt)
                  (setq decklet-current-card-id 8
                        decklet-cloze--presentation new-presentation)
-                 "wrong"))
+                 "secrete"))
               ((symbol-function 'decklet-review-redraw)
                (lambda () (cl-incf redraws))))
       (let ((inhibit-message t))
-        (should (eq (decklet-cloze--read-answer 7) 'incorrect))))
+        (should (eq (decklet-cloze--read-answer 7) 'correct))))
     (should (eq decklet-cloze--presentation new-presentation))
     (should (= redraws 0))))
 

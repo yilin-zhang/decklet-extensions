@@ -31,6 +31,8 @@
 
 (require 'decklet)
 
+(declare-function decklet-cloze-mode "decklet-cloze" (&optional arg))
+
 (defgroup decklet-audit nil
   "Audit mature Decklet cards."
   :group 'decklet)
@@ -204,6 +206,9 @@ When nil, all active review cards are eligible."
   :keymap decklet-audit-mode-map
   (if decklet-audit-mode
       (progn
+        ;; Audit shows the word directly without active-production masking.
+        (when (bound-and-true-p decklet-cloze-mode)
+          (decklet-cloze-mode -1))
         (setq-local decklet-review-fixed-components
                     decklet-audit--fixed-components)
         ;; Run before `decklet-backup-session' so the quit backup

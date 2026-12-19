@@ -27,6 +27,7 @@
 
 (require 'cl-lib)
 (require 'char-fold)
+(require 'ucs-normalize)
 
 (require 'decklet)
 
@@ -52,13 +53,22 @@ Receives the card plist from `decklet-get-card'."
   :type 'function
   :group 'decklet-cloze)
 
+(defun decklet-cloze--strip-accents (text)
+  "Return TEXT trimmed with combining diacritical marks removed."
+  (replace-regexp-in-string
+   "[\u0300-\u036f]+" "" (ucs-normalize-NFD-string (string-trim text))))
+
 (defun decklet-cloze-default-compare (input answer)
   "Return non-nil when INPUT matches ANSWER, ignoring case and accents."
-  ;; Expand INPUT into a regexp so plain ASCII matches accented characters in ANSWER.
-  (let ((case-fold-search t))
-    (string-match-p
-     (concat "\\`\\(?:" (char-fold-to-regexp (string-trim input)) "\\)\\'")
-     (string-trim answer))))
+  (let ((case-fold-search t)
+        (norm-input (decklet-cloze--strip-accents input))
+        (norm-answer (decklet-cloze--strip-accents answer)))
+    (or (string-match-p
+         (concat "\\`\\(?:" (char-fold-to-regexp norm-input) "\\)\\'")
+         norm-answer)
+        (string-match-p
+         (concat "\\`\\(?:" (char-fold-to-regexp norm-answer) "\\)\\'")
+         norm-input))))
 
 (defcustom decklet-cloze-compare-function #'decklet-cloze-default-compare
   "Function used to compare user input with an acceptable answer.
@@ -136,14 +146,15 @@ Active cloze review displays its hint immediately, ignoring hint delay."
 
 (defun decklet-cloze--read-answer (card-id)
   "Prompt once for CARD-ID, reveal it, and return the result symbol."
-  (let* ((input (condition-case nil
+  (let* ((answers (plist-get decklet-cloze--presentation :answers))
+         (input (condition-case nil
                     (read-string "Type the word: ")
                   (quit "")))
          (result (cond
                   ((string-empty-p (string-trim input)) 'gave-up)
                   ((cl-some (lambda (answer)
                               (funcall decklet-cloze-compare-function input answer))
-                            (plist-get decklet-cloze--presentation :answers))
+                            answers)
                    'correct)
                   (t 'incorrect))))
     (when (and (eql card-id decklet-current-card-id)
