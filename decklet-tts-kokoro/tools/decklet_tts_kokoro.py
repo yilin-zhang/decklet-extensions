@@ -20,9 +20,15 @@ REPO_ID = "hexgrad/Kokoro-82M"
 ACCENT_LANG_CODES = {"en-us": "a", "en-gb": "b"}
 ACCENTS = tuple(ACCENT_LANG_CODES)
 CARDS_SQL = """
-SELECT card_id, word, COALESCE(hint, '') AS hint, COALESCE(back, '') AS back
+SELECT card_id, word, archived_at, COALESCE(hint, '') AS hint, COALESCE(back, '') AS back
 FROM cards
 WHERE archived_at IS NULL
+ORDER BY word COLLATE NOCASE
+"""
+
+ALL_CARDS_SQL = """
+SELECT card_id, word, archived_at, COALESCE(hint, '') AS hint, COALESCE(back, '') AS back
+FROM cards
 ORDER BY word COLLATE NOCASE
 """
 
@@ -39,17 +45,32 @@ def load_manifest(path: Path) -> dict[str, Any]:
 
 def save_manifest(path: Path, manifest: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    payload = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(payload)
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
 
-def fetch_cards(db_path: Path) -> list[dict[str, Any]]:
+def fetch_cards(db_path: Path, *, include_archived: bool = False) -> list[dict[str, Any]]:
     uri = f"file:{db_path.resolve()}?mode=ro"
+    sql = ALL_CARDS_SQL if include_archived else CARDS_SQL
     with sqlite3.connect(uri, uri=True) as connection:
         connection.row_factory = sqlite3.Row
-        rows = connection.execute(CARDS_SQL).fetchall()
+        rows = connection.execute(sql).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -97,6 +118,8 @@ def phonemize(text: str, accent: str) -> str:
 
 
 def load_pipeline(model_dir: Path, accent: str, device: str):
+    if device == "mps":
+        os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
     import torch
     from kokoro import KModel, KPipeline
 
@@ -105,10 +128,8 @@ def load_pipeline(model_dir: Path, accent: str, device: str):
     for path in (config, weights):
         if not path.exists():
             raise FileNotFoundError(f"Missing Kokoro model file: {path}")
-    if device == "mps":
-        os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
-        if not torch.backends.mps.is_available():
-            raise RuntimeError("MPS requested but unavailable")
+    if device == "mps" and not torch.backends.mps.is_available():
+        raise RuntimeError("MPS requested but unavailable")
     model = KModel(
         repo_id=REPO_ID,
         config=str(config),
@@ -141,7 +162,8 @@ def write_mp3(audio, destination: Path, ffmpeg: str, trim_threshold: str, trim_k
     with tempfile.TemporaryDirectory(prefix="decklet-kokoro-", dir=destination.parent) as temp_dir:
         wav_path = Path(temp_dir) / "audio.wav"
         mp3_path = Path(temp_dir) / "audio.mp3"
-        sf.write(wav_path, audio.numpy(), 24000)
+        audio_array = audio.detach().cpu().numpy() if hasattr(audio, "detach") else audio.numpy()
+        sf.write(wav_path, audio_array, 24000)
         subprocess.run(
             [
                 ffmpeg,
@@ -180,11 +202,17 @@ def synthesize(
         results = pipeline.generate_from_tokens(pronunciation, voice=str(voice_path), speed=speed)
     else:
         results = pipeline(word, voice=str(voice_path), speed=speed)
-    chunks = list(results)
-    if len(chunks) != 1 or chunks[0].audio is None:
-        raise RuntimeError(f"Expected one audio chunk for {word!r}, got {len(chunks)}")
-    write_mp3(chunks[0].audio, destination, ffmpeg, trim_threshold, trim_keep)
-    return chunks[0].phonemes
+    chunks = [chunk for chunk in results if chunk.audio is not None]
+    if not chunks:
+        raise RuntimeError(f"No audio chunks generated for {word!r}")
+    if len(chunks) == 1:
+        audio = chunks[0].audio
+    else:
+        import torch
+
+        audio = torch.cat([chunk.audio.detach().cpu() for chunk in chunks])
+    write_mp3(audio, destination, ffmpeg, trim_threshold, trim_keep)
+    return " ".join(chunk.phonemes for chunk in chunks if chunk.phonemes)
 
 
 def valid_record(record: dict[str, Any] | None, word: str, accent: str | None = None) -> bool:
@@ -420,8 +448,11 @@ def trash_paths(paths: Iterable[Path]) -> int:
 
 
 def command_sync(args: argparse.Namespace) -> int:
-    cards = fetch_cards(args.db)
-    cards_by_id = {card["card_id"]: card for card in cards}
+    # Include archived cards when reconciling so archiving never drops
+    # curated manifest pronunciations; only active cards generate audio.
+    all_cards = fetch_cards(args.db, include_archived=True)
+    all_cards_by_id = {card["card_id"]: card for card in all_cards}
+    active_cards = [card for card in all_cards if card["archived_at"] is None]
     manifest = load_manifest(args.manifest)
     records = manifest["cards"]
     removed_count = 0
@@ -429,7 +460,7 @@ def command_sync(args: argparse.Namespace) -> int:
     paths_to_trash = []
     for key in list(records):
         card_id = int(key)
-        card = cards_by_id.get(card_id)
+        card = all_cards_by_id.get(card_id)
         if card is None:
             records.pop(key)
             removed_count += 1
@@ -442,7 +473,7 @@ def command_sync(args: argparse.Namespace) -> int:
     if (removed_count or stale_count) and not args.dry_run:
         save_manifest(args.manifest, manifest)
     print(f"Reconciled: {removed_count} removed, {stale_count} stale, {trashed_count} trashed")
-    return generate_missing(args, cards, manifest)
+    return generate_missing(args, active_cards, manifest)
 
 
 def command_phonemize(args: argparse.Namespace) -> int:

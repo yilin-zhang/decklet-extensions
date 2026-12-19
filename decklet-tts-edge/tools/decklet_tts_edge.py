@@ -48,13 +48,16 @@ async def generate_one(
     semaphore: asyncio.Semaphore,
 ) -> tuple[str, str | None]:
     async with semaphore:
+        tmp_path = out_path.with_name(f".{out_path.name}.part")
         try:
             communicate = edge_tts.Communicate(text=f"{lead_in}{text}", voice=voice)
-            await communicate.save(str(out_path))
+            await communicate.save(str(tmp_path))
+            tmp_path.replace(out_path)
             return word, None
         except Exception as exc:  # noqa: BLE001
-            out_path.unlink(missing_ok=True)
             return word, str(exc)
+        finally:
+            tmp_path.unlink(missing_ok=True)
 
 
 async def run(args: argparse.Namespace) -> int:
@@ -85,12 +88,14 @@ async def run(args: argparse.Namespace) -> int:
         expected = {f"{card_id}.mp3" for card_id, _ in cards}
         extras = sorted(p for p in out_dir.glob("*.mp3") if p.is_file() and p.name not in expected)
         print(f"Extra audio files: {len(extras)}")
-        for path in extras:
-            if args.dry_run:
+        if args.dry_run:
+            for path in extras:
                 print(f"trash: {path}")
-            else:
+            print(f"Would move to trash: {len(extras)}")
+        else:
+            for path in extras:
                 send2trash(str(path))
-        print(f"Moved to trash: {len(extras)}")
+            print(f"Moved to trash: {len(extras)}")
 
     pending = [
         (word, out_dir / f"{card_id}.mp3")
